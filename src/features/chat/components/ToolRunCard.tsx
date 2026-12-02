@@ -12,7 +12,7 @@ import {
   RefreshCw,
   Search,
   TerminalPrompt,
-  Wrench,
+  Toolbox,
   X,
 } from '@ui/icons';
 import ToolOutput from './ToolOutput';
@@ -70,7 +70,7 @@ function summarize(run: ToolRun): { icon: React.ReactNode; label: string; text: 
       return { icon: <Brain {...size} />, label: t('Thinking process'), text: '' };
     default:
       return {
-        icon: <Wrench {...size} />,
+        icon: <Toolbox {...size} />,
         label: run.toolName,
         text: str(input.command) || str(input.path) || str(input.query) || str(input.url) || str(input.title),
       };

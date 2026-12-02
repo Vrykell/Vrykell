@@ -2,6 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { boundedFontSize, boundedTerminalRenderer, terminalFontFamily, uiFontFamily, useTypographyStore } from '../typography';
 
 describe('font preferences', () => {
+  it('gives older profiles the lighter reply weight and persists a custom weight', async () => {
+    localStorage.setItem('vrykell-typography', JSON.stringify({ version: 0, state: { chatFontSize: 16 } }));
+    await useTypographyStore.persist.rehydrate();
+    expect(useTypographyStore.getState()).toMatchObject({ chatFontWeight: 350, chatFontSize: 16 });
+    useTypographyStore.getState().update({ chatFontWeight: 450 });
+    await useTypographyStore.persist.rehydrate();
+    expect(document.documentElement.style.getPropertyValue('--chat-font-weight')).toBe('450');
+    expect(useTypographyStore.getState().terminalFontWeight).toBe(400);
+  });
   it('persists explicit native font choices separately from bundled defaults', async () => {
     useTypographyStore
       .getState()
@@ -70,7 +79,7 @@ describe('font preferences', () => {
   });
   beforeEach(() => {
     useTypographyStore.getState().reset();
-    useTypographyStore.getState().update({ commandHighlighting: false, commandTitleCollapsed: false });
+    useTypographyStore.getState().update({ commandHighlighting: false });
   });
 
   it('offers the installed CJK monospace presets in the family stack', () => {
@@ -131,17 +140,16 @@ describe('font preferences', () => {
     expect(useTypographyStore.getState().commandHighlighting).toBe(false);
   });
 
-  it('remembers the collapsed viewport title across launches and keeps it on reset', async () => {
-    expect(useTypographyStore.getState().commandTitleCollapsed).toBe(false);
-    useTypographyStore.getState().update({ commandTitleCollapsed: true });
-    expect(JSON.parse(localStorage.getItem('vrykell-typography')!).state.commandTitleCollapsed).toBe(true);
+  it('loads saved font preferences without carrying forward the removed viewport title setting', async () => {
+    localStorage.setItem(
+      'vrykell-typography',
+      JSON.stringify({ version: 0, state: { commandTitleCollapsed: true, terminalFontSize: 18 } }),
+    );
     await useTypographyStore.persist.rehydrate();
-    expect(useTypographyStore.getState().commandTitleCollapsed).toBe(true);
-    useTypographyStore.getState().reset();
-    expect(useTypographyStore.getState().commandTitleCollapsed).toBe(true);
-    localStorage.setItem('vrykell-typography', JSON.stringify({ version: 0, state: { commandTitleCollapsed: 'yes' } }));
-    await useTypographyStore.persist.rehydrate();
-    expect(useTypographyStore.getState().commandTitleCollapsed).toBe(false);
+    expect(useTypographyStore.getState().terminalFontSize).toBe(18);
+    expect(useTypographyStore.getState()).not.toHaveProperty('commandTitleCollapsed');
+    useTypographyStore.getState().update({ terminalFontWeight: 500 });
+    expect(JSON.parse(localStorage.getItem('vrykell-typography')!).state).not.toHaveProperty('commandTitleCollapsed');
   });
 
   it('restores and validates persisted sizes without replacing store actions', async () => {

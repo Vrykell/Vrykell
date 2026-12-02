@@ -1,16 +1,50 @@
 import { t } from '@i18n';
-import { shellTypeLabel, type ShellType } from '@platform/shells';
+import { SHELL_TYPES, shellSupportsBlockMode, shellTypeLabel, type ShellType } from '@platform/shells';
 import { pickPath } from '@platform/api/fs';
 import { EMPTY_SHELL_PROFILE, useShellProfiles } from '@config/shellProfiles';
 import { useTerminalDefaults } from '@config/terminalDefaults';
 import { useAgentSettings } from '@features/agent';
 import SegmentedControl from '@ui/fields/SegmentedControl';
+import Select from '@ui/fields/Select';
 import { OutlineButton } from '@ui/actions/OutlineButton';
+import { iconSizes } from '@ui/icons';
+import { TerminalProfileIcon } from '@ui/icons/shellIcons';
 import { Field, SettingsGroup, Toggle } from '../components/ui';
 import AutoSaveInput from '../components/AutoSaveInput';
 import { useSettingsSave } from '../components/SettingsSaveProvider';
+import { useSettingsNavigationStore } from '../stores/navigation';
 
-export default function ShellProfilePage({ shell }: { shell: ShellType }) {
+const options = SHELL_TYPES.map((shell) => ({
+  value: shell,
+  label: shellTypeLabel(shell),
+  icon: <TerminalProfileIcon kind="local" shellType={shell} size={iconSizes.compact} />,
+}));
+
+export function ShellProfileTitle({ description }: { description?: string }) {
+  const shell = useSettingsNavigationStore((state) => state.shellProfile);
+  const selectShell = useSettingsNavigationStore((state) => state.openShellProfile);
+  return (
+    <Select
+      aria-label={t('Shell profiles')}
+      aria-describedby={description}
+      triggerClassName="shell-profile-title"
+      options={options}
+      value={shell}
+      onChange={selectShell}
+    />
+  );
+}
+
+export default function ShellProfilePage() {
+  const shell = useSettingsNavigationStore((state) => state.shellProfile);
+  return (
+    <div className="shell-profile-page">
+      <ShellProfileFields key={shell} shell={shell} />
+    </div>
+  );
+}
+
+function ShellProfileFields({ shell }: { shell: ShellType }) {
   const profile = useShellProfiles((state) => state.profiles[shell] ?? EMPTY_SHELL_PROFILE);
   const update = useShellProfiles((state) => state.update);
   const defaultShell = useTerminalDefaults((state) => state.shell);
@@ -22,7 +56,7 @@ export default function ShellProfilePage({ shell }: { shell: ShellType }) {
   const { save } = useSettingsSave();
   const set = (patch: Partial<typeof profile>) => save(() => update(shell, patch));
   return (
-    <div className="shell-profile-page">
+    <>
       <SettingsGroup title={t('Profile identity')}>
         <Field title={t('Profile name')}>
           <AutoSaveInput
@@ -60,19 +94,21 @@ export default function ShellProfilePage({ shell }: { shell: ShellType }) {
             </OutlineButton>
           </div>
         </Field>
-        <Field title={t('Opening mode')}>
-          <SegmentedControl
-            label={t('Opening mode')}
-            value={shell === 'cmd' ? 'classic' : mode}
-            options={shell === 'cmd' ? modeOptions.slice(0, 1) : modeOptions}
-            onChange={(value) => {
-              void save(() => {
-                const store = useAgentSettings.getState();
-                store.update({ openModeByShell: { ...store.global.openModeByShell, [shell]: value } });
-              });
-            }}
-          />
-        </Field>
+        {shellSupportsBlockMode(shell) && (
+          <Field title={t('Opening mode')}>
+            <SegmentedControl
+              label={t('Opening mode')}
+              value={mode}
+              options={modeOptions}
+              onChange={(value) => {
+                void save(() => {
+                  const store = useAgentSettings.getState();
+                  store.update({ openModeByShell: { ...store.global.openModeByShell, [shell]: value } });
+                });
+              }}
+            />
+          </Field>
+        )}
       </SettingsGroup>
       <SettingsGroup title={t('Menu and defaults')}>
         <Field title={t('Default profile')}>
@@ -86,6 +122,6 @@ export default function ShellProfilePage({ shell }: { shell: ShellType }) {
           <Toggle label={t('Show in new terminal menu')} on={!profile.hidden} onChange={(value) => set({ hidden: !value })} />
         </Field>
       </SettingsGroup>
-    </div>
+    </>
   );
 }

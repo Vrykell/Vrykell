@@ -8,7 +8,8 @@
  * so keys never leave the backend.
  */
 import { describeError } from '@features/agent/model/agentErrors';
-import { stepCountIs, streamText, type ModelMessage, type ToolSet, asSchema } from 'ai';
+import { stepCountIs, streamText, tool, type ModelMessage, type ToolSet, asSchema } from 'ai';
+import { z } from 'zod';
 import { getFocusedTerminalId } from '@features/terminal';
 import { useSshStore } from '@features/ssh';
 import { invoke } from '@platform/diagnostics';
@@ -41,7 +42,7 @@ import { listSkills, buildSkillsContext, availableSkillMetas } from '@features/a
 import { memoryScope, retrieveMemory } from './memory';
 import { environmentForPane } from '@features/chat/services/conversationContext';
 import { listMcpTools, buildMcpTool } from '@features/agent/services/mcp';
-import { levelOf, TOOL_NAMES, type ToolContext, type ToolName } from '@features/agent/stores/permissions';
+import { levelOf, TOOL_NAMES, type ToolContext } from '@features/agent/stores/permissions';
 import { useUsageStore } from '@features/agent/stores/usage';
 import { partsToDiscussionText, partsToModelMessages, type ToolRunState } from '@features/agent/model/messageParts';
 import { executionPaneSpec } from './executionTarget';
@@ -68,16 +69,6 @@ interface AiConfigInfoRust {
     capabilities?: { vision: boolean; reasoning: boolean; tools: boolean; search: boolean };
   }[];
   active_model: string;
-}
-
-/**
- * Policy entries are groups, not always callable tool names. Name the tool the model would
- * actually see for this provider so the note never invents an absent tool.
- */
-export function policyToolLabel(name: ToolName, provider: ProviderKind): string {
-  if (name === 'web_search') return createNativeWebSearchTool(provider)?.name ?? 'web_search';
-  if (name === 'mcp') return 'mcp__*';
-  return name;
 }
 
 function hasKeyFor(info: AiConfigInfoRust): boolean {
@@ -123,7 +114,7 @@ export const agentStream: StreamFn = async (messages, onChunk, ctx) => {
   });
   const settings = useAgentSettings.getState().resolve(info.active_model);
   const countTokens = estimateTokens;
-  const agentMode = settings.agentMode;
+  const agentMode = settings.agentMode && !ctx?.analysisOnly;
   const emitTool = ctx?.handlers?.onToolEvent;
   const emitReasoning = ctx?.handlers?.onReasoning;
 
@@ -186,7 +177,7 @@ export const agentStream: StreamFn = async (messages, onChunk, ctx) => {
   // InvalidPromptError).
   let skillsContext = '';
   try {
-    skillsContext = buildSkillsContext(availableSkillMetas(await listSkills()));
+    if (!ctx?.analysisOnly) skillsContext = buildSkillsContext(availableSkillMetas(await listSkills()));
   } catch {
     /* Skill directory not ready or scan failed: skip the skill list. */
   }
@@ -194,7 +185,7 @@ export const agentStream: StreamFn = async (messages, onChunk, ctx) => {
   const scope = memoryScope(capturedEnvironment, ctx?.tabId);
   try {
     const query = [...messages].reverse().find((message) => message.role === 'user')?.content ?? '';
-    if (levelOf('memory') !== 'deny') {
+    if (!ctx?.analysisOnly && levelOf('memory') !== 'deny') {
       memoryContext = await retrieveMemory(
         query,
         scope,
@@ -206,14 +197,13 @@ export const agentStream: StreamFn = async (messages, onChunk, ctx) => {
   } catch {
     terminalDebug('agent-memory-retrieval', { available: false });
   }
-  const disabledTools = agentMode
-    ? TOOL_NAMES.filter((name) => levelOf(name) === 'deny').map((name) => policyToolLabel(name, info.provider))
-    : [];
+  const disabledTools = agentMode ? TOOL_NAMES.filter((name) => levelOf(name) === 'deny') : [];
   const toolPolicyNote = disabledTools.length
     ? `Tools disabled by the current policy (never call them): ${disabledTools.join(', ')}. Only call the tools provided in this request; if a needed capability is disabled, explain the limitation and ask the user.`
     : '';
   const basePrompt = [
     buildSystemPrompt(settings.systemPrompt, undefined, agentMode),
+    ctx?.projectDirectory ? `User-selected local project directory (path data): ${JSON.stringify(ctx.projectDirectory)}` : '',
     executionPane === null
       ? 'No terminal is connected to this conversation. run_command, read_terminal and terminal_keys are unavailable; do not call them. Answer questions using provided references, and do not claim to execute terminal commands.'
       : `Execution terminal: ${ctx?.environment?.label ?? executionPane}. Directory at request start: ${ctx?.environment?.cwd ?? 'unknown'}. This target stays fixed for this request.`,
@@ -260,6 +250,15 @@ export const agentStream: StreamFn = async (messages, onChunk, ctx) => {
     },
   };
   const tools: ToolSet = agentMode ? buildTools(toolContext) : {};
+  const delegateAnalysis = ctx?.handlers?.delegateAnalysis;
+  if (agentMode && delegateAnalysis) {
+    tools.delegate_analysis = tool({
+      description:
+        'Ask an independent agent to analyze the supplied text. Include the necessary context. It has no tools and returns its answer to this turn.',
+      inputSchema: z.object({ task: z.string().trim().min(1).max(24_000) }),
+      execute: ({ task }) => delegateAnalysis(task),
+    });
+  }
   // web_search: a first-class tool on par with web_fetch/web_crawl, usable without any configuration.
   // Priority: provider-native → hosted search API (when a key is configured) → HTML search-engine
   // scraping (keyless fallback).
@@ -464,8 +463,7 @@ export const agentStream: StreamFn = async (messages, onChunk, ctx) => {
       }
       case 'tool-result': {
         const p = part as { toolCallId: string; toolName?: string; output?: unknown; result?: unknown };
-        // Mirrors tool-error: a stream without registered tools must not create a result card.
-        if (!hasTools || unavailableCallIds.has(p.toolCallId)) break;
+        if (unavailableCallIds.has(p.toolCallId)) break;
         const c = calls.get(p.toolCallId);
         const raw = p.output ?? p.result;
         const out = typeof raw === 'string' ? raw : JSON.stringify(raw ?? null);

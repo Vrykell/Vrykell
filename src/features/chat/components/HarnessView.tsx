@@ -9,6 +9,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '@i18n';
+import { useWorkspaceWindowStaging } from '@platform/workspaceWindowIdentity';
 import HarnessQuestion from './HarnessQuestion';
 import { ArrowDown, ArrowUp, Plus, SlidersHorizontal, Sparkles, Square, iconSizes } from '@ui/icons';
 import { useListNavigationMode } from '@ui/hooks/useListNavigationMode';
@@ -40,6 +41,7 @@ import type { DropdownAnchor } from '@ui/menus/AnchoredDropdown';
 import AiBlock, { WorkingIndicator } from '@features/chat/components/AiBlock';
 import AttachmentChips from './AttachmentChips';
 import ChatComposerShell from './ChatComposerShell';
+import { agentDrivers } from '../services/agentDrivers';
 import QueuedMessages from './QueuedMessages';
 import HarnessPermission from './HarnessPermission';
 import HarnessSelector, { type HarnessSelectorOption } from './HarnessSelector';
@@ -228,12 +230,13 @@ export default function HarnessView({
   const [commandDismissed, setCommandDismissed] = useState(false);
   const [commandIndex, setCommandIndex] = useState(0);
   const commandNavigation = useListNavigationMode(true);
+  const windowStaged = useWorkspaceWindowStaging((state) => state.staged || state.agents.has(tabId));
   /** The store refuses a second open for a tab that is already opening, so a re-rendered effect or a
    *  double click can only ever start one agent process. */
   useEffect(() => {
-    if (session) return;
+    if (session || windowStaged) return;
     void useHarnessStore.getState().open(tabId, harness, cwd ?? '', fresh, resumeSessionId);
-  }, [tabId, harness, session, cwd, fresh, resumeSessionId]);
+  }, [tabId, harness, session, cwd, fresh, resumeSessionId, windowStaged]);
 
   const agent = session?.agent?.agentInfo;
   const exchanges = toExchanges(groupHarnessMessages(session?.messages ?? []));
@@ -351,7 +354,7 @@ export default function HarnessView({
     follow.jumpToLatest();
     submitting.current = true;
     try {
-      const accepted = await useHarnessStore.getState().prompt(tabId, value, pending);
+      const accepted = await agentDrivers.acp.submit(tabId, value, { attachments: pending });
       if (!accepted) return;
       const current = useComposerDrafts.getState().byTab[tabId];
       if (!current) return;
@@ -459,10 +462,11 @@ export default function HarnessView({
               exchange.question && !session?.pending && !session?.opening && !session?.stopping
                 ? () => {
                     follow.jumpToLatest();
-                    void useHarnessStore.getState().prompt(tabId, exchange.question!.content, exchange.question!.attachments);
+                    void agentDrivers.acp.submit(tabId, exchange.question!.content, { attachments: exchange.question!.attachments });
                   }
                 : undefined
             }
+            thread={{ driver: 'acp', id: tabId }}
             allowExchangeActions={false}
             toolContextId={session?.toolContextId ?? tabId}
             presentation="conversation"
@@ -665,7 +669,7 @@ export default function HarnessView({
                 tone="accent"
                 aria-label={t('Stop the harness turn')}
                 data-tip={t('Stop the harness turn')}
-                onClick={() => void useHarnessStore.getState().cancel(tabId)}>
+                onClick={() => agentDrivers.acp.cancel(tabId)}>
                 <Square size={15} fill="currentColor" />
               </IconButton>
             ) : (

@@ -20,8 +20,6 @@ import type { PageId } from '../model/navigation';
 import { isSettingsPageAvailable } from '../model/navigation';
 import { t } from '@i18n';
 import { useSettingsNavigationStore } from '../stores/navigation';
-import { SHELL_TYPES, shellTypeLabel } from '@platform/shells';
-import { shellIconFor } from '@ui/icons/shellIcons';
 export type { PageId } from '../model/navigation';
 
 export interface SettingItem {
@@ -65,12 +63,10 @@ export const SETTINGS_GROUPS: SettingGroup[] = [
   {
     id: 'terminal',
     label: 'Terminal',
-    items: [{ id: 'command-history', icon: SquareTerminal, label: 'Command history' }],
-  },
-  {
-    id: 'profiles',
-    label: 'Shell profiles',
-    items: SHELL_TYPES.map((shell) => ({ id: `profile:${shell}` as const, icon: shellIconFor(shell), label: shellTypeLabel(shell) })),
+    items: [
+      { id: 'command-history', icon: History, label: 'Command history' },
+      { id: 'shell-profiles', icon: SquareTerminal, label: 'Shell profiles' },
+    ],
   },
   {
     id: 'editor',
