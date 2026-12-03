@@ -125,16 +125,6 @@
   min-width: 0;
   border-radius: 6px;
 }
-.folder-tab .inline-rename-input {
-  flex: 0 1 144px;
-  width: min(144px, 30vw);
-  margin-inline: auto;
-  min-width: 72px;
-  min-height: 22px;
-  height: 22px;
-  padding: 1px 6px;
-  font-size: var(--fs-caption);
-}
 .folder-tab-list:not(:has([data-reorder-dragging='true'])) .folder-tab:not([data-active='true'], .tab-group-header):hover {
   z-index: 2;
   color: var(--text-primary);

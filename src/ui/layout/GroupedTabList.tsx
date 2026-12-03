@@ -68,7 +68,7 @@ export default function GroupedTabList({
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onMove: (id: string, over: string, after: boolean) => void;
-  onRename: (item: TabHandle) => void;
+  onRename?: (id: string, title: string) => void;
   onDropOutsideWindow?: (id: string, point: { x: number; y: number }, client: { x: number; y: number }) => void;
   canDropOutsideWindow?: (id: string) => boolean;
   onDragSingleTab?: (id: string, grabRatio?: number) => boolean;
@@ -99,6 +99,8 @@ export default function GroupedTabList({
     `${selected}:${items.length}:${JSON.stringify(groups)}`,
   );
   const itemsById = new Map(items.map((item) => [item.id, item]));
+  const menuTab = menu?.tab && itemsById.get(menu.tab.id);
+  const canRenameTab = !!onRename && menuTab?.capabilities.renameable;
   const groupsById = new Map(groups.map((group) => [group.id, group]));
   const groupsByMember = new Map(groups.flatMap((group) => group.members.map((id) => [id, group] as const)));
   const groupFor = (id: string) => groupsByMember.get(id);
@@ -196,10 +198,17 @@ export default function GroupedTabList({
     setNewGroupId(null);
   }, [newGroupId, groups]);
   const closeMenu = () => {
-    if (menu?.group && name.trim() && name.trim() !== menu.group.title) grouping?.rename(menu.group.id, name.trim());
+    const title = name.trim();
+    if (title) {
+      if (menu?.group && title !== menu.group.title) grouping?.rename(menu.group.id, title);
+      if (canRenameTab && menuTab && title !== menu?.tab?.label.trim() && title !== menuTab.label) onRename?.(menuTab.id, title);
+    }
     setMenu(null);
   };
-  const context = (item: TabHandle, anchor: MenuAnchor) => setMenu({ tab: item, anchor });
+  const context = (item: TabHandle, anchor: MenuAnchor) => {
+    setName(item.label);
+    setMenu({ tab: item, anchor });
+  };
   const row = (item: TabHandle) => (
     <Fragment key={item.id}>
       <ListReorderPlaceholder listId={listId} itemId={item.id} />
@@ -236,7 +245,8 @@ export default function GroupedTabList({
           if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
           event.preventDefault();
           const box = event.currentTarget.getBoundingClientRect();
-          context(item, { x: box.left, y: box.bottom, trigger: event.currentTarget });
+          const trigger = event.target instanceof HTMLElement ? event.target : event.currentTarget;
+          context(item, { x: box.left, y: box.bottom, trigger });
         }}>
         {render(item)}
       </div>
@@ -269,7 +279,6 @@ export default function GroupedTabList({
             ...(group ? [{ label: t('Remove from tab group'), group: 'organize' as const, onClick: () => grouping.assign(item.id) }] : []),
           ]
         : []),
-      ...(item.capabilities.renameable ? [{ label: t('Rename tab'), onClick: () => onRename(item) }] : []),
       ...(extraTabActions?.(item.id) ?? []),
       { label: t('Close this tab'), danger: true, onClick: () => onClose(item.id) },
     ];
@@ -452,15 +461,16 @@ export default function GroupedTabList({
       </ListReorderPreview>
       {menu && (
         <ContextMenu
+          key={menu.group ? `group:${menu.group.id}` : `tab:${menu.tab?.id}`}
           anchor={menu.anchor}
           label={t(menu.group ? 'Group actions' : 'Tab actions')}
           onClose={closeMenu}
           onCancel={() => setMenu(null)}
           header={
-            menu.group && (
+            (menu.group || canRenameTab) && (
               <InlineRenameInput
                 variant="field"
-                aria-label={t('Group title')}
+                aria-label={t(menu.group ? 'Group title' : 'Tab title')}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 onFocus={(event) => event.currentTarget.select()}

@@ -5,7 +5,6 @@ import ContextMenu, { type ContextMenuItem, type MenuAnchor } from '@ui/menus/Co
 import { X, iconSizes } from '@ui/icons';
 import { t } from '@i18n';
 import '@ui/layout/FolderTabs.css';
-import { TextInput } from '@ui/fields/TextInput';
 import { useHorizontalWheel } from '@ui/hooks/useHorizontalWheel';
 import type { TabHandle } from './tabHandle';
 import type { TabGroupController } from './tabGroups';
@@ -62,28 +61,9 @@ export default function FolderTabs({
   onRename?: (id: string, title: string) => void;
 }) {
   const instanceId = useId();
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState('');
   const [blankMenu, setBlankMenu] = useState<MenuAnchor | null>(null);
-  const renameFinished = useRef(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   useHorizontalWheel(toolbarRef, true);
-  const beginRename = (item: TabHandle) => {
-    if (!onRename || !item.capabilities.renameable) return;
-    renameFinished.current = false;
-    setEditingId(item.id);
-    setEditTitle(item.label);
-  };
-  const commitRename = () => {
-    if (renameFinished.current) return;
-    renameFinished.current = true;
-    if (editingId && editTitle.trim()) onRename?.(editingId, editTitle.trim());
-    setEditingId(null);
-  };
-  const cancelRename = () => {
-    renameFinished.current = true;
-    setEditingId(null);
-  };
   const actionsForTab = (id: string) => {
     const items = [...(tabActions?.(id) ?? []), ...(id === selected ? (menuItems ?? []) : [])];
     const labels = new Set<string>();
@@ -115,22 +95,10 @@ export default function FolderTabs({
         onSelect={onSelect}
         onClose={onClose}
         onMove={onMove}
-        onRename={beginRename}
+        onRename={onRename}
         tabActions={actionsForTab}
         onBlankContext={onBlankContext ?? (menuItems ? setBlankMenu : undefined)}
-        render={(item, preview) => (
-          <FolderTabContent
-            item={item}
-            selected={selected === item.id}
-            onClose={preview ? undefined : onClose}
-            editing={!preview && editingId === item.id}
-            editTitle={editTitle}
-            setEditTitle={setEditTitle}
-            onStartRename={() => beginRename(item)}
-            onCommitRename={commitRename}
-            onCancelRename={cancelRename}
-          />
-        )}
+        render={(item, preview) => <FolderTabContent item={item} selected={selected === item.id} onClose={preview ? undefined : onClose} />}
       />
       <div ref={toolbarRef} className="folder-actions">
         {toolbar}
@@ -149,73 +117,25 @@ export default function FolderTabs({
   );
 }
 
-function FolderTabContent({
-  item,
-  selected,
-  onClose,
-  editing = false,
-  editTitle = '',
-  setEditTitle,
-  onStartRename,
-  onCommitRename,
-  onCancelRename,
-}: {
-  item: TabHandle;
-  selected: boolean;
-  onClose?: (id: string) => void;
-  editing?: boolean;
-  editTitle?: string;
-  setEditTitle?: (title: string) => void;
-  onStartRename?: () => void;
-  onCommitRename?: () => void;
-  onCancelRename?: () => void;
-}) {
+function FolderTabContent({ item, selected, onClose }: { item: TabHandle; selected: boolean; onClose?: (id: string) => void }) {
   return (
     <div className="folder-tab-content">
-      {editing ? (
-        <TextInput
-          variant="field"
-          data-no-drag
-          autoFocus
-          aria-label={t('Tab title')}
-          className="inline-rename-input"
-          value={editTitle}
-          onChange={(event) => setEditTitle?.(event.target.value)}
-          onFocus={(event) => event.currentTarget.select()}
-          onClick={(event) => event.stopPropagation()}
-          onBlur={onCommitRename}
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-            if (event.key === 'Enter') onCommitRename?.();
-            if (event.key === 'Escape') onCancelRename?.();
-          }}
-        />
-      ) : (
-        <>
-          <button
-            type="button"
-            role="tab"
-            data-subtle
-            data-reorder-handle
-            aria-selected={selected}
-            data-tip={item.tip}
-            onBlur={(event) => event.currentTarget.removeAttribute('data-pointer-focus')}
-            onKeyDown={(event) => event.currentTarget.removeAttribute('data-pointer-focus')}
-            onDoubleClick={(event) => {
-              if (!onStartRename) return;
-              event.stopPropagation();
-              onStartRename();
-            }}>
-            {item.icon}
-            <span data-tip-overflow={item.tip === item.label ? '' : undefined}>{item.label}</span>
-          </button>
-          {onClose && (
-            <IconButton compact data-no-drag data-testid={item.closeTestId} aria-label={item.closeLabel} onClick={() => onClose(item.id)}>
-              <X size={12} />
-            </IconButton>
-          )}
-        </>
+      <button
+        type="button"
+        role="tab"
+        data-subtle
+        data-reorder-handle
+        aria-selected={selected}
+        data-tip={item.tip}
+        onBlur={(event) => event.currentTarget.removeAttribute('data-pointer-focus')}
+        onKeyDown={(event) => event.currentTarget.removeAttribute('data-pointer-focus')}>
+        {item.icon}
+        <span data-tip-overflow={item.tip === item.label ? '' : undefined}>{item.label}</span>
+      </button>
+      {onClose && (
+        <IconButton compact data-no-drag data-testid={item.closeTestId} aria-label={item.closeLabel} onClick={() => onClose(item.id)}>
+          <X size={12} />
+        </IconButton>
       )}
     </div>
   );

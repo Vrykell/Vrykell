@@ -85,15 +85,14 @@ for (const direction of ['left', 'right'] as const)
 test.describe('at 125 percent display scaling', () => {
   test.use({ deviceScaleFactor: 1.25 });
 
-  test('a long tab title keeps its descenders and uses a compact rename field', async ({ page }, info) => {
+  test('a long tab title keeps its descenders after renaming in the menu', async ({ page }, info) => {
     await setupTauriMock(page);
     await page.goto('/');
     const strip = page.getByTestId('workspace-instance-bar');
     const tab = strip.getByRole('tab', { selected: true });
-    await tab.dblclick();
-    const field = strip.getByRole('textbox', { name: '标签页标题' });
-    await expect(field).toHaveCSS('height', '22px');
-    await expect(field).toHaveCSS('width', '144px');
+    await tab.click({ button: 'right' });
+    const field = page.getByRole('menu').getByRole('textbox', { name: '标签页标题' });
+    await expect(field).toBeFocused();
     const title = 'gggggggggggggggggggggggggggggg';
     await field.fill(title);
     await field.press('Enter');

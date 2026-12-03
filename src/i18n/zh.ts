@@ -2498,7 +2498,6 @@ const zh: Record<string, string> = {
   Workspaces: '工作区',
   'Create tab group': '新建分组',
   'Remove from tab group': '移出分组',
-  'Rename tab': '重命名',
   'Regenerate tab title': '重新生成标题',
   'Regenerating tab title…': '正在重新生成标题…',
   'Tab title updated': '标题已更新',
