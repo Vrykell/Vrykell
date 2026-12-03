@@ -2,6 +2,33 @@ import { test, expect } from '@playwright/test';
 import { clipboardText, mockAnthropic, ptyWrites, setupTauriMock, terminalRowHeight } from './tauri-mock';
 
 test.describe('Command block actions end to end', () => {
+  test('deletes one confirmed block and keeps the rest of the live history', async ({ page }) => {
+    await setupTauriMock(page);
+    await page.goto('/');
+    const input = page.getByPlaceholder(/输入命令/);
+    const block = (text: string) => page.locator('[data-testid^="command-block-"]').filter({ hasText: text }).first();
+    const run = async (text: string) => {
+      await input.fill(`echo ${text}`);
+      await input.press('Enter');
+      await expect(block(text)).toBeVisible();
+    };
+    await run('remove-this-block');
+    await run('keep-this-block');
+    const selected = block('remove-this-block');
+    const openDelete = async () => {
+      await selected.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '删除命令块' }).click();
+      return page.getByRole('dialog', { name: '删除此命令块？' });
+    };
+    await (await openDelete()).getByTestId('confirm-cancel').click();
+    await expect(selected).toBeVisible();
+    await (await openDelete()).getByTestId('confirm-ok').click();
+    await expect(selected).toHaveCount(0);
+    await expect(block('keep-this-block')).toBeVisible();
+    await run('run-after-deleting');
+    await expect(selected).toHaveCount(0);
+  });
+
   test('commands and output keep their geometry while context remains visible and hover reveals only more', async ({ page }) => {
     await setupTauriMock(page);
     await page.goto('/');

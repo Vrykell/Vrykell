@@ -10,28 +10,28 @@ test.beforeEach(async ({ page }) => {
 test('back and forward step through visited workspaces and restore their content', async ({ page }) => {
   const back = page.getByTestId('workspace-history-back');
   const forward = page.getByTestId('workspace-history-forward');
-  const title = page.locator('.workspace-title span');
+  const selected = (area: string) => page.getByTestId(`workspace-area-${area}`);
   await expect(back).toBeDisabled();
 
   await page.getByTestId('workspace-area-code').click();
   await page.getByTestId('workspace-area-ai').click();
-  await expect(title).toHaveText('智能对话');
+  await expect(selected('ai')).toHaveAttribute('aria-current', 'page');
   await expect(back).toBeEnabled();
   await expect(forward).toBeDisabled();
 
   await back.click();
-  await expect(title).toHaveText('项目文件');
+  await expect(selected('code')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('code-start-page')).toBeVisible();
   await expect(forward).toBeEnabled();
 
   await back.click();
-  await expect(title).toHaveText('终端会话');
+  await expect(selected('terminal')).toHaveAttribute('aria-current', 'page');
   await expect(back).toBeDisabled();
 
   await forward.click();
-  await expect(title).toHaveText('项目文件');
+  await expect(selected('code')).toHaveAttribute('aria-current', 'page');
   await forward.click();
-  await expect(title).toHaveText('智能对话');
+  await expect(selected('ai')).toHaveAttribute('aria-current', 'page');
   await expect(forward).toBeDisabled();
 
   // A direct visit after stepping back replaces the abandoned forward branch.
@@ -39,29 +39,20 @@ test('back and forward step through visited workspaces and restore their content
   await page.getByTestId('workspace-area-ssh').click();
   await expect(forward).toBeDisabled();
   await back.click();
-  await expect(title).toHaveText('项目文件');
+  await expect(selected('code')).toHaveAttribute('aria-current', 'page');
 });
 
-test('history actions fold away before they squeeze the title or collapse the search', async ({ page }) => {
-  const header = page.locator('.workspace-titlebar');
-  const back = page.getByTestId('workspace-history-back');
-  await page.setViewportSize({ width: 1240, height: 800 });
-  await expect(header).toHaveAttribute('data-history', 'true');
-  await expect(back).toBeVisible();
-
-  for (const width of [520, 480]) {
+test('back and forward sit directly after global search at normal and narrow widths', async ({ page }) => {
+  for (const width of [1240, 720]) {
     await page.setViewportSize({ width, height: 800 });
-    await expect.poll(() => header.getAttribute('data-history')).toBe('false');
-    await expect(back).toBeHidden();
-    // The title keeps its readable width and the search keeps its centered position.
-    const title = (await page.locator('.workspace-title span').boundingBox())!;
-    expect(title.width).toBeGreaterThan(40);
-    const search = (await page.getByTestId('global-search-trigger').boundingBox())!;
-    const bar = (await header.boundingBox())!;
-    expect(Math.abs(search.x + search.width / 2 - (bar.x + bar.width / 2))).toBeLessThan(1);
+    const search = page.getByTestId('global-search-trigger');
+    const back = page.getByTestId('workspace-history-back');
+    const forward = page.getByTestId('workspace-history-forward');
+    await expect(search).toHaveText('');
+    await expect(search).toHaveAccessibleName('全局搜索');
+    for (const button of [search, back, forward]) await expect(button).toBeInViewport({ ratio: 1 });
+    const boxes = (await Promise.all([search, back, forward].map((button) => button.boundingBox()))).map((box) => box!);
+    expect(boxes[0].x + boxes[0].width).toBeLessThanOrEqual(boxes[1].x);
+    expect(boxes[1].x + boxes[1].width).toBeLessThanOrEqual(boxes[2].x);
   }
-
-  await page.setViewportSize({ width: 1240, height: 800 });
-  await expect.poll(() => header.getAttribute('data-history')).toBe('true');
-  await expect(back).toBeVisible();
 });

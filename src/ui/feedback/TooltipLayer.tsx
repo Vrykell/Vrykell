@@ -57,6 +57,8 @@ export default function TooltipLayer() {
     const show = () => {
       const owner = ownerRef.current;
       if (!owner) return;
+      const label = owner.querySelector<HTMLElement>('[data-tip-overflow]');
+      if (label && label.scrollWidth <= label.clientWidth) return;
       const rect = owner.getBoundingClientRect();
       setPlacement(null);
       setHint({

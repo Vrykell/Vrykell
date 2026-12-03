@@ -265,6 +265,23 @@ describe('list reorder', () => {
   beforeEach(() => {
     useListReorder.getState().end();
   });
+  it('waits until the drag threshold before measuring tab boxes', () => {
+    render(<Harness onDrop={vi.fn()} axis="horizontal" />);
+    const row = screen.getByTestId('row-a');
+    const measure = vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(rowRect(0));
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: vi.fn(() => row) });
+    const pointer = { pointerId: 1, button: 0, isPrimary: true, clientX: 10, clientY: 10 };
+    fireEvent.pointerDown(row, pointer);
+    fireEvent.pointerMove(window, { ...pointer, clientX: 14 });
+    fireEvent.pointerUp(window, pointer);
+    expect(measure).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(row, pointer);
+    fireEvent.pointerMove(window, { ...pointer, clientX: 20 });
+    expect(measure).toHaveBeenCalled();
+    fireEvent.pointerUp(window, { ...pointer, clientX: 20 });
+  });
+
   it('moves horizontal items into an empty group with a full-width stable placeholder', () => {
     const onDrop = vi.fn();
     render(<GroupedHarness onDrop={onDrop} />);

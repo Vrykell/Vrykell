@@ -22,6 +22,7 @@ import {
   getSession,
   listSessions,
   deleteSession,
+  deleteCommandBlock,
   recordBlock,
   getSessionBlocks,
   moveTerminalPanes,
@@ -75,6 +76,7 @@ export async function create(
 const pendingSessions = new Map<string, { title: string; timestamp: number; cwd?: string; kind: string; payload: string }>();
 const sessionWrites = new Map<string, Promise<void>>();
 const paneTransfers = new Map<string, Promise<void>>();
+const blockWrites = new Map<string, Promise<void>>();
 
 export async function sessionDraftTimestamp(tabId: string): Promise<number | undefined> {
   await paneTransfers.get(tabId);
@@ -462,7 +464,9 @@ export async function remove(sessionId: string): Promise<void> {
 /** Record a block (called once on start and once on complete - the backend upserts). */
 export async function record(tabId: string, paneId: string, block: TermBlock, phase: 'start' | 'complete'): Promise<void> {
   if (!block.command.trim() && !block.outputText.trim() && !block.outputRaw.trim()) return;
-  try {
+  const previous = blockWrites.get(block.id);
+  const write = (async () => {
+    await previous?.catch(() => {});
     await paneTransfers.get(tabId);
     await ensureContentSession(tabId);
     await recordBlock(
@@ -479,9 +483,21 @@ export async function record(tabId: string, paneId: string, block: TermBlock, ph
       phase === 'complete' ? block.endedAt : null,
       block.cwd ?? '',
     );
+  })();
+  blockWrites.set(block.id, write);
+  try {
+    await write;
   } catch (e) {
     console.warn('sessionManager.record failed:', e);
+  } finally {
+    if (blockWrites.get(block.id) === write) blockWrites.delete(block.id);
   }
+}
+
+/** Finish pending writes first so a completed block cannot reappear after deletion. */
+export async function removeCommandBlock(paneId: string, blockId: string): Promise<void> {
+  await blockWrites.get(blockId)?.catch(() => {});
+  await deleteCommandBlock(blockId, paneId);
 }
 
 export {};

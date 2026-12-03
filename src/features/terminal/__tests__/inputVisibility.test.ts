@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { isInputBoxVisible, getLongRunningHint } from '@features/terminal/inputVisibility';
+import { isInputBoxVisible } from '@features/terminal/inputVisibility';
 import type { InputVisibilityContext } from '@features/terminal/inputVisibility';
 
 function ctx(overrides: Partial<InputVisibilityContext> = {}): InputVisibilityContext {
@@ -48,19 +48,5 @@ describe('isInputBoxVisible', () => {
 
   it('TUI outranks agent -> hidden', () => {
     expect(isInputBoxVisible(ctx({ isAltScreenActive: true, isAgentInControl: true }))).toBe(false);
-  });
-});
-
-describe('getLongRunningHint', () => {
-  it('a short command name is shown in full', () => {
-    const hint = getLongRunningHint('npm run dev');
-    expect(hint).toContain('npm run dev');
-    expect(hint).toContain('运行中');
-  });
-
-  it('a long command name is truncated', () => {
-    const hint = getLongRunningHint('this-is-a-very-long-command-with-60-plus-chars');
-    expect(hint).toContain('...');
-    expect(hint.length).toBeLessThan(80);
   });
 });

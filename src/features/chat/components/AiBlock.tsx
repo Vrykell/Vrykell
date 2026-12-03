@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '@i18n';
-import { Brain, ChevronRight, Ellipsis, Pencil, RefreshCw, Sparkles, Toolbox, Trash2 } from '@ui/icons';
+import { Brain, ChevronRight, Ellipsis, Pencil, RefreshCw, Sparkles, Trash2, WrenchSmall } from '@ui/icons';
 import { IconButton } from '@ui/actions/IconButton';
 import { TextButton } from '@ui/actions/TextButton';
 import ContextMenu, { type ContextMenuItem } from '@ui/menus/ContextMenu';
@@ -28,7 +28,7 @@ function CompletedTools({ tools, renderCard }: { tools: ToolRun[]; renderCard: (
     <div className="ai-completed-tools">
       <div className="ai-tool-card">
         <button type="button" data-subtle className="ai-tool-summary" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Toolbox size={15} aria-hidden="true" />
+          <WrenchSmall size={16} aria-hidden="true" />
           <span className="ai-tool-summary-text">{t('{{count}} tools completed', { count: tools.length })}</span>
           <ChevronRight size={14} aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : undefined }} />
         </button>

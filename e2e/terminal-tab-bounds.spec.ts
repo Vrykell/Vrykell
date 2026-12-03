@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { setupTauriMock } from './tauri-mock';
 
 for (const direction of ['left', 'right'] as const)
-  test(`unequal terminal tabs exchange by their bounds toward the ${direction}`, async ({ page }, info) => {
+  test(`terminal tabs exchange by their bounds toward the ${direction}`, async ({ page }, info) => {
     await setupTauriMock(page, {});
     await page.goto('/');
     await expect(page.getByPlaceholder(/输入命令/)).toBeVisible();
@@ -25,24 +25,27 @@ for (const direction of ['left', 'right'] as const)
     });
     const strip = page.getByTestId('workspace-instance-bar');
     const middle = strip.locator(`[data-tab-row-id="${ids[1]}"]`);
-    const active = strip.locator(`[data-tab-row-id="${ids[2]}"]`).getByRole('tab');
+    const movingTab = middle.getByRole('tab');
+    const otherTab = strip.locator(`[data-tab-row-id="${ids[2]}"]`).getByRole('tab');
+    await otherTab.click();
+    await expect(otherTab).toHaveAttribute('aria-selected', 'true');
     const neighbor = strip.locator(`[data-tab-row-id="${ids[direction === 'left' ? 0 : 2]}"]`);
     const source = (await middle.boundingBox())!,
       target = (await neighbor.boundingBox())!;
     const creation = strip.locator('.folder-create');
     const creationX = (await creation.boundingBox())!.x;
-    expect(source.width).toBeGreaterThan(target.width);
+    expect(source.width).toBeCloseTo(target.width, 0);
     const grab = direction === 'right' ? 35 : source.width - 35;
     const delta = (target.width / 2 + 12) * (direction === 'right' ? 1 : -1);
     await page.mouse.move(source.x + grab, source.y + 16);
     await page.mouse.down();
-    await expect(active).toHaveAttribute('aria-selected', 'true');
+    await expect(otherTab).toHaveAttribute('aria-selected', 'true');
     await page.mouse.move(source.x + grab + delta, source.y + 16, { steps: 8 });
     const preview = page.locator('[data-reorder-preview="item"]');
     await expect(preview).toBeVisible();
     expect((await creation.boundingBox())!.x).toBeCloseTo(creationX, 0);
     expect((await preview.boundingBox())!.width).toBeCloseTo(source.width, 0);
-    await expect(active).toHaveAttribute('aria-selected', 'true');
+    await expect(preview.locator('.folder-tab-preview')).toHaveAttribute('data-active', 'true');
     await page.screenshot({ path: info.outputPath(`tab-bounds-${direction}.png`), animations: 'disabled' });
     await page.mouse.up();
     expect(
@@ -50,15 +53,15 @@ for (const direction of ['left', 'right'] as const)
         .locator('[data-tab-row-id]')
         .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-tab-row-id'))),
     ).toEqual(direction === 'right' ? [ids[0], ids[2], ids[1]] : [ids[1], ids[0], ids[2]]);
-    await expect(active).toHaveAttribute('aria-selected', 'true');
-    const inactiveTab = middle.getByRole('tab');
-    const bounds = (await inactiveTab.boundingBox())!;
+    await expect(movingTab).toHaveAttribute('aria-selected', 'true');
+    await otherTab.click();
+    const bounds = (await movingTab.boundingBox())!;
     await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await page.mouse.down();
-    await expect(active).toHaveAttribute('aria-selected', 'true');
+    await expect(otherTab).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    await expect(active).toHaveAttribute('aria-selected', 'true');
+    await expect(otherTab).toHaveAttribute('aria-selected', 'true');
     const orderAfterDrop = await strip
       .locator('[data-tab-row-id]')
       .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-tab-row-id')));
@@ -72,9 +75,8 @@ for (const direction of ['left', 'right'] as const)
         .locator('[data-tab-row-id]')
         .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-tab-row-id'))),
     ).toEqual(orderAfterDrop);
-    await expect(active).toHaveAttribute('aria-selected', 'true');
-    await inactiveTab.click();
-    await expect(inactiveTab).toHaveAttribute('aria-selected', 'true');
+    await expect(movingTab).toHaveAttribute('aria-selected', 'true');
+    await movingTab.click();
     await expect(page.locator('[data-terminal-input]:visible')).toBeFocused();
     await middle.getByRole('button', { name: '关闭标签' }).click();
     await expect(middle).toHaveCount(0);
@@ -82,6 +84,77 @@ for (const direction of ['left', 'right'] as const)
 
 test.describe('at 125 percent display scaling', () => {
   test.use({ deviceScaleFactor: 1.25 });
+
+  test('a long tab title keeps its descenders after renaming in the menu', async ({ page }, info) => {
+    await setupTauriMock(page);
+    await page.goto('/');
+    const strip = page.getByTestId('workspace-instance-bar');
+    const tab = strip.getByRole('tab', { selected: true });
+    await tab.click({ button: 'right' });
+    const field = page.getByRole('menu').getByRole('textbox', { name: '标签页标题' });
+    await expect(field).toBeFocused();
+    const title = 'gggggggggggggggggggggggggggggg';
+    await field.fill(title);
+    await field.press('Enter');
+    const label = strip.getByRole('tab', { name: title, exact: true }).locator('span:last-child');
+    await expect(label).toHaveCSS('line-height', '20px');
+    expect(await label.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    await strip.screenshot({ path: info.outputPath('tab-title-descenders.png') });
+  });
+
+  test('the tab contents and hover surface share a pixel-aligned center', async ({ page }, info) => {
+    await setupTauriMock(page, {});
+    await page.goto('/');
+    await page.getByTestId('tab-new-default').click();
+    const strip = page.getByTestId('workspace-instance-bar');
+    const tab = strip.getByRole('tab', { selected: false }).first();
+    await tab.hover();
+
+    const geometry = await tab.evaluate((button) => {
+      const row = button.closest('.folder-tab')!;
+      const bounds = row.getBoundingClientRect();
+      const hover = getComputedStyle(button.parentElement!, '::before');
+      const titlebar = row.closest('.workspace-titlebar')!.getBoundingClientRect();
+      const top = bounds.top + parseFloat(hover.top);
+      const bottom = bounds.bottom - parseFloat(hover.bottom);
+      const center = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.y + rect.height / 2;
+      };
+      const header = row.closest('.folder-header')!;
+      const iconCenters = ['.folder-more-button', '[data-testid="tab-new-default"]', '[data-testid="tab-new-btn"]']
+        .map((selector) => header.querySelector<SVGSVGElement>(`${selector} svg`)!)
+        .concat(button.nextElementSibling!.querySelector('svg')!);
+      return {
+        top: top * devicePixelRatio,
+        bottom: bottom * devicePixelRatio,
+        tabTop: bounds.top,
+        titlebarCenter: titlebar.y + titlebar.height / 2,
+        menuTop: header.querySelector('.folder-more-button')!.getBoundingClientRect().top,
+        hoverCenter: (top + bottom) / 2,
+        titleCenter: center(button.querySelector('span:last-child')!),
+        contentCenters: [
+          center(row),
+          center(button.querySelector('svg')!),
+          center(button.nextElementSibling!),
+          center(header.querySelector('.folder-create')!),
+        ],
+        inkCenters: iconCenters.map((icon) => {
+          const shape = icon.getBBox();
+          return new DOMPoint(shape.x + shape.width / 2, shape.y + shape.height / 2).matrixTransform(icon.getScreenCTM()!).y;
+        }),
+      };
+    });
+    await strip.screenshot({ path: info.outputPath('tab-vertical-alignment.png') });
+    expect(geometry.top).toBe(Math.round(geometry.top));
+    expect(geometry.bottom).toBe(Math.round(geometry.bottom));
+    expect(geometry.menuTop).toBe(geometry.tabTop);
+    expect(geometry.hoverCenter).toBe(geometry.titlebarCenter);
+    expect(geometry.bottom - geometry.top).toBe(35);
+    for (const center of geometry.contentCenters) expect(center).toBeCloseTo(geometry.hoverCenter, 1);
+    for (const center of geometry.inkCenters) expect(Math.abs(center - geometry.hoverCenter)).toBeLessThan(0.125);
+    expect(geometry.titleCenter).toBeCloseTo(geometry.hoverCenter - 1, 1);
+  });
 
   test('a trailing drag makes room beside the tabs and keeps the selected tab surface', async ({ page }) => {
     await setupTauriMock(page, {});
@@ -130,7 +203,7 @@ test.describe('at 125 percent display scaling', () => {
         const context = canvas.getContext('2d')!;
         context.drawImage(image, 0, 0);
         const x = Math.floor((moving.x + moving.width / 2) * devicePixelRatio);
-        const y = Math.floor((moving.y + moving.height) * devicePixelRatio);
+        const y = Math.floor((moving.y + moving.height + 4) * devicePixelRatio);
         return [y - 1, y, y + 1].map((row) => Array.from(context.getImageData(x, row, 1, 1).data));
       },
       { png: screenshot.toString('base64'), moving },

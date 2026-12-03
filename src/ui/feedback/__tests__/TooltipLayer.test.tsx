@@ -29,3 +29,24 @@ it('places a tall hint below a trigger near the top viewport edge', () => {
 
   expect(screen.getByTestId('app-tooltip')).toHaveStyle({ top: '70px', visibility: 'visible' });
 });
+
+it.each([false, true])('shows a label hint only when it is clipped (%s)', (clipped) => {
+  vi.useFakeTimers();
+  render(
+    <>
+      <button data-tip="Build output">
+        <span data-tip-overflow="">Build output</span>
+      </button>
+      <TooltipLayer />
+    </>,
+  );
+
+  const label = screen.getByText('Build output');
+  Object.defineProperty(label, 'clientWidth', { value: 80 });
+  Object.defineProperty(label, 'scrollWidth', { value: clipped ? 120 : 80 });
+  fireEvent.mouseOver(label);
+  act(() => vi.advanceTimersByTime(300));
+
+  if (clipped) expect(screen.getByTestId('app-tooltip')).toHaveTextContent('Build output');
+  else expect(screen.queryByTestId('app-tooltip')).toBeNull();
+});

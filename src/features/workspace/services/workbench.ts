@@ -613,6 +613,12 @@ export function startWorkbenchRuntime() {
   disposers.push(
     useWorkbenchStore.subscribe((state, previous) => {
       if (synchronizing || state.snapshot === previous.snapshot) return;
+      if (
+        state.snapshot.tabs === previous.snapshot.tabs &&
+        state.snapshot.groups === previous.snapshot.groups &&
+        state.snapshot.order === previous.snapshot.order
+      )
+        return;
       for (const tab of state.snapshot.tabs) {
         if (tab.scope !== 'terminal') continue;
         const native = useWorkspaceStore.getState().tabs.find((item) => item.id === tab.id && item.kind === 'session');

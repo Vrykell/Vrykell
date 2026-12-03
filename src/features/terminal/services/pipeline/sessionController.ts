@@ -966,6 +966,16 @@ export class SessionController {
     this.finishBlock(ab, null, 'interrupted');
   }
 
+  /** Remove one settled block without affecting the active prompt or live terminal. */
+  removeCompletedBlock(blockId: string): void {
+    const index = this._blocks.findIndex(
+      (block) => block.id === blockId && (block.status === 'done' || block.status === 'interrupted') && !block.snapshotPending,
+    );
+    if (index < 0) return;
+    this._blocks.splice(index, 1);
+    this.sinks.onBlocksChanged();
+  }
+
   /** Remove all blocks (the user's "clear output blocks" action). The controller is the
    *  source of truth, so they must be cleared here, otherwise the next onBlocksChanged
    *  refills the blocks the store just cleared. */
