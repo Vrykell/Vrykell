@@ -1,4 +1,3 @@
-import { t } from '@i18n';
 /**
  * inputVisibility — decides when the composer is visible (see documentation §7).
  */
@@ -30,10 +29,4 @@ export function isInputBoxVisible(ctx: InputVisibilityContext): boolean {
   }
 
   return true;
-}
-
-/** Label for a foreground command while the composer is hidden. */
-export function getLongRunningHint(command: string): string {
-  const label = command.length > 40 ? command.slice(0, 37) + '...' : command;
-  return t('{{command}} running', { command: label });
 }

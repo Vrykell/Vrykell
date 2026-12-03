@@ -121,6 +121,17 @@ for (const density of [1, 1.25])
       await emitPtyOutput(page, 'log entry\r\n'.repeat(160));
       const scroll = page.locator('[data-testid^="terminal-scroll-"]').first();
       const heading = scroll.locator('[data-running="true"] .command-block-info');
+      const jump = page.getByRole('button', { name: '回到最新输出' });
+      await expect(scroll.locator('.command-block-label')).toHaveText('运行中');
+      await expect(page.locator('[data-terminal-input]:visible')).toHaveCount(0);
+      await expect(jump).toHaveCount(0);
+      await page.getByTestId('running-term').evaluate(() => {
+        const terms = (window as unknown as { __vrykellTerms: Map<string, import('@xterm/xterm').Terminal> }).__vrykellTerms;
+        [...terms.entries()].find(([key]) => key.startsWith('block:'))![1].scrollToTop();
+      });
+      await expect(jump).toBeVisible();
+      await jump.click();
+      await expect(jump).toHaveCount(0);
       for (const width of [1240, 760]) {
         await page.setViewportSize({ width, height: 700 });
         await expect(async () => {

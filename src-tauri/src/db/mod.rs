@@ -400,6 +400,22 @@ mod tests {
     }
 
     #[test]
+    fn deletes_a_single_block_for_the_correct_pane_including_legacy_rows() {
+        let db = test_db();
+        for (id, pane) in [("legacy", None), ("kept", Some("session#0")), ("split", Some("session#1"))] {
+            db.record_block(id, "session", pane, "echo", "", "", "", Some(0), "done", 1, Some(2), "").unwrap();
+        }
+        db.delete_command_block("split", "session#0").unwrap();
+        db.delete_command_block("legacy", "session#1").unwrap();
+        assert_eq!(db.get_session_blocks("session").unwrap().len(), 3);
+        db.delete_command_block("legacy", "session#0").unwrap();
+        db.delete_command_block("legacy", "session#0").unwrap();
+        db.delete_command_block("split", "session#1").unwrap();
+        assert_eq!(db.get_session_blocks("session").unwrap()[0].id, "kept");
+        assert!(db.delete_command_block("", "session#0").is_err());
+    }
+
+    #[test]
     fn remove_download_drops_only_the_matching_path() {
         let db = test_db();
         db.record_download("a", "/d/a", "/r/a", "conn", false, 1, 1).unwrap();

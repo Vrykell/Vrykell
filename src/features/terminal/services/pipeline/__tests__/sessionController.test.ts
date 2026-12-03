@@ -80,6 +80,20 @@ async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
 }
 
 describe('SessionController', () => {
+  it('removes one settled block while retaining the active prompt and neighbouring blocks', () => {
+    const { ctrl, feed } = wire();
+    feed(A);
+    ctrl.appendBlankLines(2);
+    const [first, second, prompt] = ctrl.blocks;
+    ctrl.removeCompletedBlock(prompt.id);
+    ctrl.removeCompletedBlock(first.id);
+    ctrl.appendBlankLines(1);
+    expect(ctrl.blocks).not.toContain(first);
+    expect(ctrl.blocks).toContain(second);
+    expect(ctrl.activeBlock).toBe(prompt);
+    ctrl.dispose();
+  });
+
   it('accepts an empty submission after restored history has no pending prompt', () => {
     const { ctrl, feed } = wire();
     feed(`${OSC7('/Users/test')}${A}`);

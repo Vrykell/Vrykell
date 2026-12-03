@@ -18,10 +18,11 @@ interface Props {
   paneId: string;
   anchor: BlockMenuAnchor;
   onClose: () => void;
+  onDelete: () => void;
   getOutputText: () => string;
 }
 
-export default function BlockMenu({ block, paneId, anchor, onClose, getOutputText }: Props) {
+export default function BlockMenu({ block, paneId, anchor, onClose, onDelete, getOutputText }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const navigation = useListNavigationMode(true);
   useExclusiveMenu(ref, onClose);
@@ -190,6 +191,7 @@ export default function BlockMenu({ block, paneId, anchor, onClose, getOutputTex
           { label: t('Send to AI for analysis'), onClick: sendToAI, group: 'primary' },
           { label: t('Copy command'), onClick: () => copy(block.command), group: 'clipboard' },
           { label: t('Copy output'), onClick: () => copy(getOutputText()), group: 'clipboard' },
+          { label: t('Delete command block'), onClick: onDelete, danger: true },
           { label: t('Clear all blocks'), onClick: clearAllBlocks, danger: true },
         ]}
       />
