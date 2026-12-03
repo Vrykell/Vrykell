@@ -85,6 +85,10 @@ export function getSessionBlocks(sessionId: string): Promise<BackendBlockEntry[]
   return invoke('get_session_blocks', { sessionId });
 }
 
+export function deleteCommandBlock(id: string, paneId: string): Promise<void> {
+  return invoke('delete_command_block', { id, paneId });
+}
+
 // ── AI conversation persistence ──
 
 export function appendChatMessage(

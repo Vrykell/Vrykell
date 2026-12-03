@@ -203,6 +203,24 @@ impl HistoryDb {
 
     // -- Block persistence --
 
+    /// Remove one command block, including older main-pane rows.
+    pub fn delete_command_block(&self, id: &str, pane_id: &str) -> Result<(), String> {
+        if [id, pane_id].iter().any(|value| value.is_empty() || value.len() > 256) {
+            return Err("Invalid command block deletion".into());
+        }
+        self.conn()
+            .execute(
+                "DELETE FROM blocks WHERE id = ?1 AND (
+                    pane_id = ?2 OR (
+                        (pane_id IS NULL OR pane_id = session_id) AND session_id || '#0' = ?2
+                    )
+                )",
+                params![id, pane_id],
+            )
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     // Arguments mirror the frontend IPC contract one-to-one; update both when collapsing the struct.
     #[allow(clippy::too_many_arguments)]
     pub fn record_block(

@@ -5,11 +5,10 @@ import { IconButton } from '@ui/actions/IconButton';
 import { TextButton } from '@ui/actions/TextButton';
 /** Pane-scoped composer with separate input and context-chip rows. */
 
-import { iconSizes, ArrowDown, DollarSign, Columns2, X, Sparkles } from '@ui/icons';
+import { iconSizes, DollarSign, Columns2, X, Sparkles } from '@ui/icons';
 import { useUiStore } from '@features/workspace';
 import { useCanRemoveWorkspacePane, useWorkspaceNavigation } from '@features/workspace';
 import { closeTerminalPane } from '@features/workspace/services/unifiedWorkspace';
-import { getLongRunningHint } from '@features/terminal/inputVisibility';
 import { PaneStatusFooter } from '@ui/layout/PaneStatusFooter';
 import ShellIndicator from '@features/terminal/components/ShellIndicator';
 import { useInputEditorController } from '@features/terminal/hooks/useInputEditorController';
@@ -29,7 +28,6 @@ interface Props {
   /** Whether this pane is focused (falls back to focusedPaneId when omitted) */
   focused?: boolean;
   isLongRunning?: boolean;
-  runningCommand?: string;
   onEndPress?: () => void;
   forceHidden?: boolean;
   onSessionStatusClick?: () => void;
@@ -45,7 +43,6 @@ export default function InputEditor({
   paneId,
   focused,
   isLongRunning,
-  runningCommand,
   onEndPress,
   forceHidden,
   onSessionStatusClick,
@@ -67,7 +64,6 @@ export default function InputEditor({
     terminalLabel,
     recentGitBranch,
     visible,
-    panelRef,
     ghost,
     handleChange,
     handleKeyDown,
@@ -123,28 +119,11 @@ export default function InputEditor({
   if (forceHidden) return null;
 
   if (!visible) {
-    const hint = getLongRunningHint(runningCommand || '');
     return (
       <>
         {sessionNotice}
-        <PaneStatusFooter
-          ref={panelRef}
-          style={{
-            background: 'var(--xterm-bg)',
-            paddingInline: `${insetLeft + 8}px ${insetRight + 8}px`,
-            fontFamily: 'var(--font-mono)',
-          }}>
-          <span
-            style={{
-              display: 'inline-block',
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: 'var(--accent-warm)',
-              flexShrink: 0,
-            }}
-          />
-          {onSessionStatusClick && (
+        {onSessionStatusClick && (
+          <PaneStatusFooter style={{ paddingInline: `${insetLeft + 8}px ${insetRight + 8}px` }}>
             <TextButton
               ref={onSessionStatusReady}
               className="terminal-chip"
@@ -155,18 +134,8 @@ export default function InputEditor({
               onClick={onSessionStatusClick}>
               <ShellIndicator compact connected={hasSession} focused={isFocused} label={terminalLabel} />
             </TextButton>
-          )}
-          <span style={{ flex: 1 }}>{hint}</span>
-          <IconButton
-            compact
-            data-subtle
-            onClick={onEndPress}
-            data-tip={t('Jump to latest output')}
-            data-tip-shortcut="End"
-            aria-label={t('Jump to latest output')}>
-            <ArrowDown size={iconSizes.compact} />
-          </IconButton>
-        </PaneStatusFooter>
+          </PaneStatusFooter>
+        )}
       </>
     );
   }

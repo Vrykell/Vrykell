@@ -277,28 +277,47 @@ it('opens document actions before the first tab without changing the selection',
   expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true');
 });
 
-it('renames directly on a tab and cancels from the same input', () => {
+it('renames an inactive tab from the menu without selecting it', () => {
   const onRename = vi.fn();
+  const onSelect = vi.fn();
   render(
     <FolderTabs
       items={items}
       selected="first"
       label="Open documents"
       toolbar={null}
-      onSelect={vi.fn()}
+      onSelect={onSelect}
       onClose={vi.fn()}
       onMove={vi.fn()}
       onRename={onRename}
     />,
   );
-  fireEvent.doubleClick(screen.getAllByRole('tab')[0]!);
+  const tab = screen.getByRole('tab', { name: 'second' });
+  fireEvent.contextMenu(tab);
   const input = screen.getByRole('textbox', { name: '标签页标题' });
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('second');
   fireEvent.change(input, { target: { value: 'Investigation' } });
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+  expect(onRename).not.toHaveBeenCalled();
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(onRename).toHaveBeenCalledWith('first', 'Investigation');
-  fireEvent.doubleClick(screen.getAllByRole('tab')[0]!);
-  fireEvent.keyDown(screen.getByRole('textbox', { name: '标签页标题' }), { key: 'Escape' });
+  expect(onRename).toHaveBeenCalledWith('second', 'Investigation');
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(tab).toHaveAttribute('aria-selected', 'false');
+
+  tab.focus();
+  fireEvent.keyDown(tab, { key: 'F10', shiftKey: true });
+  const draft = screen.getByRole('textbox', { name: '标签页标题' });
+  fireEvent.change(draft, { target: { value: 'Discard this draft' } });
+  fireEvent.keyDown(draft, { key: 'Escape' });
   expect(onRename).toHaveBeenCalledOnce();
+  expect(tab).toHaveFocus();
+
+  fireEvent.contextMenu(tab);
+  fireEvent.change(screen.getByRole('textbox', { name: '标签页标题' }), { target: { value: ' Outside press ' } });
+  fireEvent.pointerDown(document.body);
+  expect(onRename).toHaveBeenLastCalledWith('second', 'Outside press');
 });
 
 it('does not start a rename for rows that cannot rename', () => {
@@ -315,6 +334,7 @@ it('does not start a rename for rows that cannot rename', () => {
       onRename={vi.fn()}
     />,
   );
-  fireEvent.doubleClick(screen.getAllByRole('tab')[0]!);
+  fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
+  expect(screen.getByRole('menu')).toBeVisible();
   expect(screen.queryByRole('textbox', { name: '标签页标题' })).toBeNull();
 });

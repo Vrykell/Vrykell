@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { t } from '@i18n';
 import { ChevronDown, TerminalPrompt, X } from '@ui/icons';
 import { IconButton } from '@ui/actions/IconButton';
+import { TextButton } from '@ui/actions/TextButton';
 import { useTerminalStore } from '@features/terminal';
 import BlockOutput from '@features/terminal/components/BlockOutput';
 import { showExecutionTerminal } from '../services/conversationContext';
@@ -63,21 +64,18 @@ export default function TerminalReferences({
                   <span>{reference.label}</span>
                   {reference.cwd && <span>{reference.cwd}</span>}
                   {reference.exitCode != null && <span>{t('Exit code: {{code}}', { code: reference.exitCode })}</span>}
+                  {!!sessions[reference.paneId] && (
+                    <TextButton className="chat-reference-terminal-action" onClick={() => showExecutionTerminal(reference.paneId)}>
+                      <TerminalPrompt size={15} aria-hidden="true" />
+                      {t('View terminal')}
+                    </TextButton>
+                  )}
                 </div>
                 <ToolOutput framed={framed} text={reference.output} copyTestId={`reference-output-copy-${reference.id}`}>
                   <div className="ai-tool-output">
                     {reference.output ? <BlockOutput text={reference.output} flush={framed} /> : <span>{t('No output')}</span>}
                   </div>
                 </ToolOutput>
-                {!!sessions[reference.paneId] && (
-                  <button
-                    type="button"
-                    data-subtle
-                    className="ai-tool-terminal-link"
-                    onClick={() => showExecutionTerminal(reference.paneId)}>
-                    {t('View terminal')}
-                  </button>
-                )}
               </div>
             )}
           </div>

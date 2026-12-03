@@ -11,7 +11,7 @@ test('unrelated context menus replace each other, including programmatic right c
   await ensureTabsOpen(page);
   await page.getByTestId('tab-row-t1').click({ button: 'right' });
   await expect(page.getByRole('menu')).toHaveCount(1);
-  await expect(page.getByRole('menu')).toContainText('重命名');
+  await expect(page.getByRole('menu').getByRole('textbox', { name: '标签页标题' })).toBeVisible();
   await block.dispatchEvent('contextmenu', { clientX: 600, clientY: 180 });
   await expect(page.getByRole('menu')).toHaveCount(1);
   await expect(page.getByRole('menu', { name: '命令块操作' })).toBeVisible();

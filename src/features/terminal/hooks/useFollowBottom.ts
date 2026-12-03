@@ -62,7 +62,12 @@ export function saveScrollPos(key: string, top: number): void {
   scrollMemory.set(key, { top });
 }
 
-export function useFollowBottom(scrollRef: React.RefObject<HTMLDivElement | null>, deps: unknown[], persistKey?: string): () => void {
+export function useFollowBottom(
+  scrollRef: React.RefObject<HTMLDivElement | null>,
+  deps: unknown[],
+  persistKey?: string,
+  onFollowingChange?: (following: boolean) => void,
+): () => void {
   const atBottomRef = useRef(true);
   // Retain the actual, clamped offset to recognize delayed programmatic scroll events.
   const snappedTopRef = useRef(-1);
@@ -83,9 +88,10 @@ export function useFollowBottom(scrollRef: React.RefObject<HTMLDivElement | null
     let frame = 0;
     let lastVisibleTop = el.scrollTop;
     let pendingRestoreTop: number | null = null;
-    const persist = () => {
+    const persist = (notify = true) => {
       if (height > 0) lastVisibleTop = el.scrollTop;
       if (persistKey) scrollMemory.set(persistKey, { top: lastVisibleTop, following: atBottomRef.current });
+      if (notify) onFollowingChange?.(atBottomRef.current);
     };
     const record = (reason: string) =>
       terminalDebug('terminal-follow-state', {
@@ -150,6 +156,7 @@ export function useFollowBottom(scrollRef: React.RefObject<HTMLDivElement | null
         if (!atBottomRef.current) anchor = captureViewAnchor(el);
         else scheduleSnap();
         record('restore');
+        onFollowingChange?.(atBottomRef.current);
       }
     }
     const onWheel = (event: WheelEvent) => {
@@ -251,7 +258,7 @@ export function useFollowBottom(scrollRef: React.RefObject<HTMLDivElement | null
     ro?.observe(el);
     if (content) ro?.observe(content);
     return () => {
-      persist();
+      persist(false);
       el.removeEventListener('scroll', onScroll);
       el.removeEventListener('wheel', onWheel, true);
       cancelAnimationFrame(frame);
@@ -270,8 +277,9 @@ export function useFollowBottom(scrollRef: React.RefObject<HTMLDivElement | null
 
   return useCallback(() => {
     atBottomRef.current = true;
+    onFollowingChange?.(true);
     if (persistKey) blockTerminalFor(persistKey)?.scrollToBottom();
     if (persistKey) scrollMemory.delete(persistKey);
     snap();
-  }, [snap, persistKey]);
+  }, [snap, persistKey, onFollowingChange]);
 }

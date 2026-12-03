@@ -105,6 +105,21 @@ export function clearSessionBlocks(tabId: string): void {
   else useBlockStore.getState().clearBlocks(tabId);
 }
 
+export async function deleteSessionBlock(paneId: string, blockId: string): Promise<void> {
+  await sessionManager.removeCommandBlock(paneId, blockId);
+  const controller = sessionControllers.get(paneId);
+  if (controller) controller.removeCompletedBlock(blockId);
+  else {
+    const store = useBlockStore.getState();
+    const blocks = store.byTab[paneId];
+    if (blocks)
+      store.setBlocks(
+        paneId,
+        blocks.filter((block) => block.id !== blockId),
+      );
+  }
+}
+
 export function setPendingTerminalCommand(tabId: string, command: string, wireCommand?: string): boolean {
   const normalized = command.trim();
   if (!normalized) return false;

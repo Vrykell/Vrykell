@@ -1,6 +1,11 @@
 use crate::db::{BlockEntry, ChatMessageEntry, HistoryState, SessionEntry};
 
 #[tauri::command]
+pub fn delete_command_block(state: tauri::State<'_, HistoryState>, id: String, pane_id: String) -> Result<(), String> {
+    state.0.lock().map_err(|error| error.to_string())?.delete_command_block(&id, &pane_id)
+}
+
+#[tauri::command]
 pub fn move_terminal_panes(state: tauri::State<'_, HistoryState>, source_id: String, target_id: String, pane_ids: Vec<String>) -> Result<(), String> {
     state.0.lock().map_err(|error| error.to_string())?.move_terminal_panes(&source_id, &target_id, &pane_ids)
 }

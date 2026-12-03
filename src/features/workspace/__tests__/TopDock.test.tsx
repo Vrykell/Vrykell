@@ -124,7 +124,7 @@ describe('desktop titlebar', () => {
     expect(native.isFullscreen).not.toHaveBeenCalled();
   });
 
-  it('places the active workspace strip and labeled global search in the titlebar', () => {
+  it('places the active workspace strip and icon-only global search in the titlebar', () => {
     const { container } = render(
       <WorkspaceHeaderProvider>
         <TopDock showTabs />
@@ -137,7 +137,8 @@ describe('desktop titlebar', () => {
     expect(header).toContainElement(screen.getByRole('button', { name: 'Open resource' }));
     const search = screen.getByRole('button', { name: '全局搜索' });
     expect(header).toContainElement(search);
-    expect(search).toHaveTextContent('全局搜索');
+    expect(search).toHaveAccessibleName('全局搜索');
+    expect(search.textContent).toBe('');
   });
 
   it('preserves the windowed layout when native state is unavailable', async () => {

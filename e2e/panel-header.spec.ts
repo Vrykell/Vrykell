@@ -4,7 +4,7 @@ import { setupTauriMock, ensureTabsOpen } from './tauri-mock';
 const tabIds = (page: import('@playwright/test').Page) =>
   page.locator('[data-tab-row-id]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.tabRowId!));
 
-test('collapsed group drops its colored edge and shows the tab surface only while active, hovered or dragged', async ({ page }, info) => {
+test('collapsed group keeps its colored chip without an edge across activation and hover', async ({ page }, info) => {
   await setupTauriMock(page);
   await page.goto('/');
   await expect(page.getByPlaceholder(/输入命令/)).toBeVisible({ timeout: 5000 });
@@ -18,18 +18,13 @@ test('collapsed group drops its colored edge and shows the tab surface only whil
   await expect(page.getByRole('textbox', { name: '分组名称' })).toBeFocused();
   await page.keyboard.press('Enter');
 
-  const xtermBg = await page.evaluate(() => {
-    const element = document.createElement('div');
-    element.style.background = 'var(--xterm-bg)';
-    document.body.append(element);
-    const color = getComputedStyle(element).backgroundColor;
-    element.remove();
-    return color;
-  });
   const group = page.locator('[data-group-id]').first();
   await expect(group).toBeVisible();
   const card = group.locator('xpath=..');
   const header = group.locator('.tab-group-header');
+  const chip = header.locator('.terminal-group-chip');
+  const chipBackground = await chip.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(chipBackground).not.toBe('rgba(0, 0, 0, 0)');
   const beforeCollapse = (await header.boundingBox())!;
   // Expanded keeps the colored edge (an overlay, so it never shortens the tabs) and the plain header.
   await expect(card).toHaveCSS('border-bottom-width', '0px');
@@ -38,7 +33,7 @@ test('collapsed group drops its colored edge and shows the tab surface only whil
 
   await header.click();
   await expect(page.getByTestId(/^group-count-/)).toHaveCount(0);
-  // Make the grouped tab the active one: the collapsed group merges with the body without the edge.
+  // The active group still uses its chip, with no edge or filled header.
   await page.evaluate(
     async (groupId) => {
       const path = '/src/features/workspace/stores/workspace.ts';
@@ -53,7 +48,8 @@ test('collapsed group drops its colored edge and shows the tab surface only whil
   await expect(card).toHaveCSS('border-bottom-width', '0px');
   expect(await card.evaluate((element) => getComputedStyle(element, '::after').display)).toBe('none');
   await expect(header).toHaveAttribute('data-tab-surface', 'true');
-  await expect(header).toHaveCSS('background-color', xtermBg);
+  await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(chip).toHaveCSS('background-color', chipBackground);
   expect(Math.abs((await header.boundingBox())!.x - beforeCollapse.x)).toBeLessThan(1);
   await page.screenshot({ path: info.outputPath('collapsed-group-edge-dark.png'), animations: 'disabled' });
 
@@ -64,10 +60,11 @@ test('collapsed group drops its colored edge and shows the tab surface only whil
   await expect(card).toHaveCSS('border-bottom-width', '0px');
   await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
-  // Hovering the collapsed group shows the tab surface; leaving hides it again.
+  // Hover changes the group interaction state without adding a header surface.
   await header.hover();
   await expect(header).toHaveAttribute('data-tab-surface', 'true');
-  await expect(header).toHaveCSS('background-color', xtermBg);
+  await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(chip).toHaveCSS('background-color', chipBackground);
   await page.mouse.move(700, 300);
   await expect(header).not.toHaveAttribute('data-tab-surface');
 
@@ -114,18 +111,29 @@ test('group actions and colors open from the chip without squeezing its title', 
   await expect(header).toBeFocused();
 });
 
-test('tab rename input stays inside its row', async ({ page }) => {
+test('tab rename fits the context menu at narrow and wide widths', async ({ page }, info) => {
   await setupTauriMock(page);
   await page.goto('/');
   await expect(page.getByPlaceholder(/输入命令/)).toBeVisible({ timeout: 5000 });
   await ensureTabsOpen(page);
 
-  const row = page.locator('[data-tab-row-id]').first();
-  await row.dblclick();
-  const input = row.getByRole('textbox');
-  await expect(input).toBeVisible();
-  const rowBox = (await row.boundingBox())!;
-  const inputBox = (await input.boundingBox())!;
-  expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
-  await input.press('Escape');
+  const tab = page.locator('[data-tab-row-id]').first().getByRole('tab');
+  const original = await tab.innerText();
+  for (const width of [520, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await tab.click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: '标签页操作' });
+    const input = menu.getByRole('textbox', { name: '标签页标题' });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(original);
+    const menuBox = (await menu.boundingBox())!;
+    const inputBox = (await input.boundingBox())!;
+    expect(inputBox.x).toBeGreaterThan(menuBox.x);
+    expect(inputBox.x + inputBox.width).toBeLessThan(menuBox.x + menuBox.width);
+    await menu.screenshot({ path: info.outputPath(`tab-rename-menu-${width}.png`) });
+    await input.fill('Discard this draft');
+    await input.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(tab).toHaveText(original);
+  }
 });
