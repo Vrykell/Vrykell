@@ -347,4 +347,38 @@ describe('sessionManager lifecycle', () => {
       }),
     );
   });
+
+  it('deletes a block only after the pending history writes for that block finish', async () => {
+    let finishWrite!: () => void;
+    invokeMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishWrite = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const block = {
+      id: 'deleting-block',
+      command: 'ls',
+      status: 'done' as const,
+      exitCode: 0,
+      startedAt: 1,
+      endedAt: 2,
+      outputHtml: '',
+      outputText: 'out',
+      outputRaw: '',
+      wasLongRunning: false,
+      linesTruncated: 0,
+    };
+    const starting = sessionManager.record('tab', 'pane', block, 'start');
+    const completing = sessionManager.record('tab', 'pane', block, 'complete');
+    const deleting = sessionManager.removeCommandBlock('pane', block.id);
+    await vi.waitFor(() => expect(finishWrite).toBeTypeOf('function'));
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['record_block']);
+    finishWrite();
+    await Promise.all([starting, completing, deleting]);
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['record_block', 'record_block', 'delete_command_block']);
+    expect(invokeMock).toHaveBeenLastCalledWith('delete_command_block', { id: block.id, paneId: 'pane' });
+  });
 });

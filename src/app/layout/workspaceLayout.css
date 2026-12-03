@@ -1,5 +1,5 @@
 .workspace-layout {
-  --workspace-titlebar-height: 38px;
+  --workspace-titlebar-height: 36px;
   --workspace-context-height: 32px;
   --workspace-content-surface: var(--canvas);
   position: relative;
@@ -51,11 +51,17 @@
 }
 .workspace-titlebar .workspace-instance-bar {
   --workspace-tab-leading-gap: 6px;
+  --workspace-tab-control-height: 28px;
+  --workspace-tab-top-gap: calc((var(--workspace-titlebar-height) - var(--workspace-tab-control-height)) / 2);
+  --workspace-tab-preferred-width: 168px;
+  --workspace-tab-min-width: 80px;
   flex: 0 1 auto;
   align-self: stretch;
-  margin-top: 5px;
+  margin-top: var(--workspace-tab-top-gap);
   --folder-tab-active-bg: var(--workspace-content-surface);
   --folder-tab-system-bg: var(--workspace-content-surface);
+  --folder-tab-hover-block-insets: 0px;
+  --folder-tab-hover: color-mix(in srgb, var(--workspace-titlebar-bg, var(--chrome-bg)), var(--text-primary) 12%);
 }
 .workspace-primary {
   display: flex;
@@ -101,7 +107,7 @@
   background: transparent;
 }
 .workspace-titlebar .workspace-instance-bar > .workspace-header-surface > .folder-header > .folder-more {
-  padding-block: 0;
+  padding-block: 0 var(--workspace-tab-top-gap);
   padding-inline-start: var(--workspace-tab-leading-gap);
   background: transparent;
 }
@@ -109,10 +115,32 @@
   flex: 0 1 auto;
   container-type: normal;
   padding-inline-start: var(--workspace-tab-leading-gap);
+  padding-inline-end: 4px;
   scroll-padding-inline-start: var(--workspace-tab-leading-gap);
+  scroll-padding-inline-end: 4px;
 }
-.workspace-titlebar .workspace-instance-bar .folder-tab {
-  max-width: min(264px, 34vw);
+.workspace-titlebar .workspace-instance-bar .folder-tab[data-reorder-item]:not(.tab-group-header) {
+  --folder-tab-join-depth: var(--workspace-tab-top-gap);
+  container: workspace-tab / inline-size;
+  flex-shrink: 1;
+  width: var(--workspace-tab-preferred-width);
+  min-width: var(--workspace-tab-min-width);
+  max-width: var(--workspace-tab-preferred-width);
+  height: var(--workspace-tab-control-height);
+  padding-block: 0;
+}
+.workspace-titlebar .workspace-instance-bar :is(.terminal-tab-group, .tab-group-container) {
+  flex-shrink: 1;
+  min-width: min-content;
+}
+.workspace-titlebar .workspace-instance-bar .tab-group-container {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: max-content;
+  grid-auto-columns: minmax(var(--workspace-tab-min-width), max-content);
+}
+.workspace-titlebar .workspace-instance-bar .tab-group-container > .folder-tab[data-reorder-item]:not(.tab-group-header) {
+  max-width: 100%;
 }
 .workspace-titlebar .workspace-instance-bar .terminal-ungrouped-tail {
   min-width: 4px;
@@ -121,11 +149,15 @@
   --control-size: 28px;
   --workspace-toolbar-icon-size: 16px;
   align-self: center;
-  height: 30px;
+  height: var(--workspace-tab-control-height);
+  margin-block-end: var(--workspace-tab-top-gap);
   padding-inline: 0;
 }
 .workspace-titlebar .folder-create .terminal-new-controls {
   background: transparent;
+}
+.workspace-titlebar .workspace-instance-bar :is(.folder-more-button, .folder-create-dropdown) > svg {
+  translate: 0 -0.5px;
 }
 .workspace-titlebar .workspace-instance-bar > .workspace-header-surface > .folder-header > .folder-actions {
   /* Keep the toolbar with its tab owner in the DOM and place it in the reserved row below. */
@@ -340,6 +372,7 @@ button.workspace-sidebar-toggle.icon-button:focus-visible {
   flex: 1;
 }
 .workspace-start-simple-body {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -369,11 +402,19 @@ button.workspace-sidebar-toggle.icon-button:focus-visible {
 .workspace-start-simple-actions[data-grid='true'] {
   display: grid;
   grid-template-columns: repeat(var(--start-actions-columns, 2), minmax(0, 1fr));
-  width: 100%;
-  max-width: 420px;
+  width: max-content;
+  max-width: 100%;
+  align-items: stretch;
 }
-.workspace-start-simple-actions[data-grid='true'] > * {
-  width: 100%;
+@container (max-width: 360px) {
+  .workspace-start-simple-actions[data-grid='true'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 220px) {
+  .workspace-start-simple-actions[data-grid='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .workspace-start-simple-actions > * {
   white-space: nowrap;

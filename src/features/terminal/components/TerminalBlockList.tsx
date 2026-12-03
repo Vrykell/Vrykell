@@ -18,7 +18,10 @@ import AiBlock from '@features/chat/components/AiBlock';
 import { STATUS_ACTION_ICON_SIZE } from './TerminalStatusBar';
 import RunningCommandBar from './RunningCommandBar';
 import { getCellMetrics } from '@utils/termMetrics';
-import { getExecutingTerm, syncTermWidth } from '@features/terminal/hooks/useTerminalSession';
+import { deleteSessionBlock, getExecutingTerm, syncTermWidth } from '@features/terminal/hooks/useTerminalSession';
+import ConfirmDialog from '@ui/feedback/ConfirmDialog';
+import { useToastStore } from '@ui/feedback/Toast';
+import { createPortal } from 'react-dom';
 import { isTerminalDebugEnabled, terminalDebug } from '@features/terminal/services/terminalDebug';
 import { recoverTerminalSurfaces } from '@features/terminal/services/terminalRepaint';
 import BlockMenu from '@features/terminal/components/BlockMenu';
@@ -57,6 +60,7 @@ export function hasVisibleContent(b: TermBlock): boolean {
 
 export default memoLocalized(function TerminalBlockList({ tabId, insetLeft = 8, insetRight = 8 }: Props) {
   const { highlightQuery, running, flow, menuBlock, openMenu, closeMenu } = useTerminalBlockFlow(tabId);
+  const [blockToDelete, setBlockToDelete] = useState<TermBlock | null>(null);
 
   if (flow.length === 0 && running.length === 0) return null;
 
@@ -106,9 +110,28 @@ export default memoLocalized(function TerminalBlockList({ tabId, insetLeft = 8, 
           paneId={tabId}
           anchor={menuBlock.anchor}
           onClose={closeMenu}
+          onDelete={() => setBlockToDelete(menuBlock.block)}
           getOutputText={() => menuBlock.block.outputText || menuBlock.block.outputRaw.replace(ANSI_CSI_RE, '')}
         />
       )}
+      {blockToDelete &&
+        createPortal(
+          <ConfirmDialog
+            open
+            danger
+            title={t('Delete command block?')}
+            message={t('This removes this command and its output from the session history.')}
+            confirmLabel={t('Delete')}
+            onCancel={() => setBlockToDelete(null)}
+            onConfirm={() => {
+              setBlockToDelete(null);
+              void deleteSessionBlock(tabId, blockToDelete.id).catch(() => {
+                useToastStore.getState().addToast(t('Could not delete the command block.'), 'error');
+              });
+            }}
+          />,
+          document.body,
+        )}
     </>
   );
 });

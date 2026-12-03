@@ -44,9 +44,18 @@ afterEach(() => {
   useComposerDrafts.setState(drafts, true);
 });
 
-function open(output = 'clean') {
+function open(output = 'clean', onDelete = vi.fn()) {
   const close = vi.fn();
-  render(<BlockMenu block={block} paneId="pane" anchor={{ kind: 'pointer', x: 0, y: 0 }} onClose={close} getOutputText={() => output} />);
+  render(
+    <BlockMenu
+      block={block}
+      paneId="pane"
+      anchor={{ kind: 'pointer', x: 0, y: 0 }}
+      onClose={close}
+      onDelete={onDelete}
+      getOutputText={() => output}
+    />,
+  );
   return close;
 }
 
@@ -88,5 +97,14 @@ describe('command action menu', () => {
     expect(screen.getByText('1.4s')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: '清除所有块' }));
     expect(mocks.clear).toHaveBeenCalledWith('pane');
+  });
+
+  it('requests single-block deletion without clearing the pane', () => {
+    const onDelete = vi.fn();
+    const close = open('clean', onDelete);
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除命令块' }));
+    expect(onDelete).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(mocks.clear).not.toHaveBeenCalled();
   });
 });

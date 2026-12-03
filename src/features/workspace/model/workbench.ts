@@ -60,7 +60,7 @@ export function normalizeContainer(tab: WorkspaceContainer): WorkspaceContainer 
 
 export function selectContainer(state: WorkbenchSnapshot, id: string): WorkbenchSnapshot {
   const tab = state.tabs.find((tab) => tab.id === id);
-  return tab ? { ...state, selected: { ...state.selected, [tab.scope]: id } } : state;
+  return !tab || state.selected[tab.scope] === id ? state : { ...state, selected: { ...state.selected, [tab.scope]: id } };
 }
 
 export function putContainer(state: WorkbenchSnapshot, tab: WorkspaceContainer): WorkbenchSnapshot {
@@ -106,7 +106,7 @@ export function focusContainerResource(state: WorkbenchSnapshot, scope: Workspac
   const tab = state.tabs.find((tab) => tab.scope === scope && panesOf(tab).some((pane) => pane.resourceId === resourceId));
   if (!tab) return state;
   const focused = panesOf(tab).find((pane) => pane.resourceId === resourceId)!.id;
-  return selectContainer(putContainer(state, { ...tab, focused }), tab.id);
+  return selectContainer(tab.focused === focused ? state : putContainer(state, { ...tab, focused }), tab.id);
 }
 
 /** Move references without closing resources or changing the destination's strip position. */

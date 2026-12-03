@@ -26,7 +26,6 @@ interface UseInputEditorControllerOptions {
 /** The terminal composer submits commands; AI work opens its own conversation composer. */
 export function useInputEditorController({ paneId, focused, isLongRunning, onEndPress }: UseInputEditorControllerOptions) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const context = useTerminalInputContext({ paneId, focused, isLongRunning });
   const { sessions, pendingInput, setPendingInput, isFocused, visible, tabCwd } = context;
   const input = useInputStore(selectPaneInput(paneId));
@@ -268,5 +267,5 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
   const askAi = useCallback(() => {
     askAboutTerminal(paneId);
   }, [paneId]);
-  return { ...context, inputRef, panelRef, text, ghost, execute, handleChange, handleKeyDown, askAi };
+  return { ...context, inputRef, text, ghost, execute, handleChange, handleKeyDown, askAi };
 }

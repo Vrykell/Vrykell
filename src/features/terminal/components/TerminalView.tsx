@@ -15,7 +15,8 @@ import { detachWorkspacePane, mergeWorkspaceContainers, moveWorkspacePane } from
 import { showsPaneChatHistory } from '../model/paneHistory';
 import { useRef, useEffect, useLayoutEffect, useState, useId, useCallback } from 'react';
 import OverlayScrollbar from '@ui/layout/OverlayScrollbar';
-import { CircleX, Minimize2, Square } from '@ui/icons';
+import { ArrowDown, CircleX, iconSizes, Minimize2, Square } from '@ui/icons';
+import { IconButton } from '@ui/actions/IconButton';
 import TerminalLauncher from '@features/workspace/components/TerminalLauncher';
 import { STATUS_ACTION_ICON_SIZE, StatusActionButton, TerminalStatusBar } from '@features/terminal/components/TerminalStatusBar';
 import { MoveDragLayer, PlacementOverlay } from './TerminalPlacementOverlay';
@@ -643,7 +644,6 @@ function PaneInputEditor({
 }) {
   const blocks = useBlockStore(selectBlocks(paneId));
   const hasRunningBlock = blocks.some((b) => b.status === 'executing' && b.wasLongRunning);
-  const runningCommand = [...blocks].reverse().find((b) => b.status === 'executing')?.command ?? '';
   return (
     <InputEditor
       paneId={paneId}
@@ -651,7 +651,6 @@ function PaneInputEditor({
       insetLeft={insetLeft}
       insetRight={insetRight}
       isLongRunning={hasRunningBlock}
-      runningCommand={runningCommand}
       onSessionStatusClick={onSessionStatusClick}
       onSessionStatusReady={onSessionStatusReady}
       sessionStatusOpen={sessionStatusOpen}
@@ -668,10 +667,28 @@ function PaneInputEditor({
 
 function PaneBlockList({ paneId, insetLeft = 8, insetRight = 8 }: { paneId: string; insetLeft?: number; insetRight?: number }) {
   const blocks = useBlockStore(selectBlocks(paneId));
+  const running = blocks.find((block) => block.status === 'executing');
+  const runningId = running?.id;
+  const [following, setFollowing] = useState(true);
+  const [liveAtBottom, setLiveAtBottom] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollId = useId();
-  const snap = useFollowBottom(scrollRef, [blocks], paneId);
+  const snap = useFollowBottom(scrollRef, [blocks], paneId, setFollowing);
   useEffect(() => registerFollowEngager(paneId, snap), [paneId, snap]);
+  useEffect(() => {
+    const term = runningId ? getExecutingTerm(paneId)?.term : null;
+    if (!term) {
+      setLiveAtBottom(true);
+      return;
+    }
+    const update = () => {
+      const { viewportY, baseY } = term.buffer.active;
+      setLiveAtBottom(viewportY === baseY);
+    };
+    update();
+    const scroll = term.onScroll(update);
+    return () => scroll.dispose();
+  }, [paneId, runningId]);
   // Route the wheel on the history scroller itself: a continuous gesture keeps addressing
   // different elements as the content moves, so a handler on the live terminal would miss the
   // events between them and swallow them.
@@ -703,6 +720,21 @@ function PaneBlockList({ paneId, insetLeft = 8, insetRight = 8 }: { paneId: stri
         </div>
       </div>
       <OverlayScrollbar scrollRef={scrollRef} controlsId={scrollId} label={t('Scroll command history')} />
+      {(!following || !liveAtBottom) && running?.wasLongRunning && (
+        <IconButton
+          compact
+          className="terminal-jump-latest"
+          aria-label={t('Jump to latest output')}
+          aria-controls={scrollId}
+          data-tip={t('Jump to latest output')}
+          data-tip-shortcut="End"
+          onClick={() => {
+            snap();
+            useTerminalStore.getState().setKeyboardTarget('input');
+          }}>
+          <ArrowDown size={iconSizes.compact} />
+        </IconButton>
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ export default function RunningCommandBar({ block, paneId }: { block: TermBlock;
     <TerminalStatusBar
       cwd={block.cwd}
       startedAt={block.startedAt}
+      label={block.status === 'executing' ? t('Running') : undefined}
       gitBranch={block.gitBranch}
       agent={block.agent ? <Zap size={14} className="command-status-agent" aria-label={t('AI execution')} /> : undefined}
       actions={

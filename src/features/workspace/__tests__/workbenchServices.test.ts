@@ -407,6 +407,26 @@ it('follows native terminal activation even when the focused pane does not chang
   stop();
 });
 
+it('switches between existing terminal tabs with one selection update', () => {
+  const stop = startWorkbenchRuntime();
+  const selectionUpdates = vi.fn();
+  const unsubscribe = useWorkbenchStore.subscribe(selectionUpdates);
+  try {
+    terminal('one');
+    terminal('two');
+    const tabs = useWorkbenchStore.getState().snapshot.tabs;
+    selectionUpdates.mockClear();
+    activateContainer('one');
+    const snapshot = useWorkbenchStore.getState().snapshot;
+    expect(snapshot.selected.terminal).toBe('one');
+    expect(snapshot.tabs).toBe(tabs);
+    expect(selectionUpdates).toHaveBeenCalledTimes(1);
+  } finally {
+    unsubscribe();
+    stop();
+  }
+});
+
 it('checks all dirty documents and agents before closing any member and honors forced closure', () => {
   const id = document();
   const chat = conversation();

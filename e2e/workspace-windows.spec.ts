@@ -322,6 +322,7 @@ test('a failed window creation leaves the unsaved original available from its ta
 });
 
 test('reorders the selected returning tab before release', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1550, height: 800 });
   await setupTauriMock(context, { workspaceWindows: true });
   const first = await openDrafts(page);
   await bar(page).getByRole('button', { name: '新建文件', exact: true }).click();
@@ -342,7 +343,7 @@ test('reorders the selected returning tab before release', async ({ page, contex
   const { x, y, width, height } = (await second.boundingBox())!;
   await page.getByTestId('workspace-area-terminal').click();
   await expect(page.getByTestId('workspace-area-terminal')).toHaveAttribute('aria-current', 'page');
-  const from = (await detached.boundingBox())!;
+  const from = (await detached.locator('xpath=../..').boundingBox())!;
   await child.evaluate(() => {
     (window as unknown as { __HOLD_WINDOW_DRAG__: boolean }).__HOLD_WINDOW_DRAG__ = true;
   });

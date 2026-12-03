@@ -34,13 +34,14 @@ async function expectJoinedCorners(page: Page, pane: Locator, path: string) {
   await expect(active).toHaveCSS('background-color', content);
   await expect(toolbar).toHaveCSS('box-shadow', 'none');
   const bounds = (await active.boundingBox())!;
+  const toolbarBounds = (await toolbar.boundingBox())!;
   const colors = await header.evaluate((element) => ({
     surface: getComputedStyle(element.closest('.workspace-titlebar')!).backgroundColor,
     canvas: getComputedStyle(element.querySelector('.folder-tab[data-active="true"]')!).backgroundColor,
   }));
   const screenshot = await page.screenshot({ path, animations: 'disabled' });
   const pixels = await page.evaluate(
-    async ({ png, bounds, colors }) => {
+    async ({ png, bounds, colors, toolbarTop }) => {
       const image = new Image();
       image.src = `data:image/png;base64,${png}`;
       await image.decode();
@@ -51,7 +52,7 @@ async function expectJoinedCorners(page: Page, pane: Locator, path: string) {
       context.drawImage(image, 0, 0);
       const colorAt = (x: number, y: number) =>
         Array.from(context.getImageData(Math.floor(x * devicePixelRatio), Math.floor(y * devicePixelRatio), 1, 1).data);
-      const bottom = bounds.y + bounds.height;
+      const bottom = toolbarTop;
       const joins = [bounds.x - 1, bounds.x + bounds.width].map((x) => colorAt(x, bottom - 1));
       const cutouts = [bounds.x - 4, bounds.x + bounds.width + 3].map((x) => colorAt(x, bottom - 8));
       const beneath = colorAt(bounds.x + bounds.width / 2, bottom + 1);
@@ -63,7 +64,7 @@ async function expectJoinedCorners(page: Page, pane: Locator, path: string) {
       };
       return { joins, cutouts, beneath, canvas: normalize(colors.canvas), surface: normalize(colors.surface) };
     },
-    { png: screenshot.toString('base64'), bounds, colors },
+    { png: screenshot.toString('base64'), bounds, colors, toolbarTop: toolbarBounds.y },
   );
   expect(pixels.canvas).not.toEqual(pixels.surface);
   expect(pixels.joins).toEqual([pixels.canvas, pixels.canvas]);
@@ -127,12 +128,30 @@ for (const density of [1, 1.25, 2]) {
         const active = strip.locator('.folder-tab[data-active="true"]');
         await inactive.hover();
         const hover = await inactive.evaluate((element) => {
-          const style = getComputedStyle(element);
-          return { top: style.borderTopRightRadius, bottom: style.borderBottomRightRadius, layer: Number(style.zIndex) };
+          const paint = getComputedStyle(element.querySelector('.folder-tab-content')!, '::before');
+          const frame = getComputedStyle(element.closest('.workspace-titlebar')!);
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d')!;
+          const brightness = (color: string) => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = color;
+            context.fillRect(0, 0, 1, 1);
+            const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+            return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+          };
+          return {
+            top: paint.borderTopRightRadius,
+            bottom: paint.borderBottomRightRadius,
+            layer: Number(getComputedStyle(element).zIndex),
+            brightnessDifference: brightness(paint.backgroundColor) - brightness(frame.backgroundColor),
+          };
         });
         expect(parseFloat(hover.bottom)).toBeGreaterThan(0);
         expect(hover.bottom).toBe(hover.top);
         expect(hover.layer).toBeGreaterThan(await active.evaluate((element) => Number(getComputedStyle(element).zIndex)));
+        expect(mode === 'dark' ? hover.brightnessDifference : -hover.brightnessDifference).toBeGreaterThanOrEqual(16);
+        await page.locator('.workspace-titlebar').screenshot({ path: info.outputPath('titlebar-hover.png'), animations: 'disabled' });
         for (const width of [1240, 760]) {
           await page.setViewportSize({ width, height: 800 });
           await expectJoinedCorners(page, editor, info.outputPath(`editor-corners-${width}.png`));
