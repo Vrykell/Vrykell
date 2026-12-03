@@ -149,18 +149,20 @@ for (const theme of ['dark', 'light'])
     await expect(page.getByTestId('ai-start-new-conversation')).toBeVisible();
     await page.getByTestId('ai-start-agents').click();
     await expect(page.getByTestId('acp-launcher-Fake ACP')).toBeVisible();
+    const launcher = page.getByTestId('acp-launcher');
+    await expect(launcher).toBeVisible();
     await page.screenshot({ path: info.outputPath(`ai-launch-${theme}.png`) });
     await page.setViewportSize({ width: 700, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(700);
     await page.screenshot({ path: info.outputPath(`ai-launch-narrow-${theme}.png`) });
     await page.setViewportSize({ width: 500, height: 800 });
-    // The picker is a floating panel, so its rows span the content width the panel gives them.
     const row = (await page.getByTestId('acp-launcher-Fake ACP').boundingBox())!;
-    const panel = (await page.getByTestId('acp-launcher').boundingBox())!;
+    const panel = (await launcher.boundingBox())!;
     expect(row.x).toBeGreaterThanOrEqual(panel.x);
     expect(row.x + row.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
     expect(row.width).toBeGreaterThan(panel.width - 40);
     await page.screenshot({ path: info.outputPath(`ai-launch-small-${theme}.png`), animations: 'disabled' });
+    await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1240, height: 800 });
     await page.keyboard.press('Escape');
     await page.getByTestId('ai-start-new-conversation').click();

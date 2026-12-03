@@ -5,9 +5,9 @@ import WorkspaceHeader from '@ui/layout/WorkspaceHeader';
 import { IconButton } from '@ui/actions/IconButton';
 import type { PaneTarget } from '@core/paneLayout';
 import ContextMenu, { type ContextMenuItem, type MenuAnchor } from '@ui/menus/ContextMenu';
-import type { DropdownAnchor } from '@ui/menus/AnchoredDropdown';
+import { dropdownAnchorBelow, type DropdownAnchor } from '@ui/menus/AnchoredDropdown';
 import { flattenSingleSubmenu } from '@ui/menus/menuGroups';
-import { FolderOpen, History, PanelRight, Plus } from '@ui/icons';
+import { FolderOpenSmall, History, PanelRight, Plus, iconSizes } from '@ui/icons';
 import { useWorkspaceResources } from '../hooks/useWorkspaceResources';
 import { detachCompositionPane, mergeCompositionTab, useUnifiedWorkspace } from '../stores/unifiedWorkspace';
 import { useWorkspaceNavigation } from '../stores/navigation';
@@ -26,7 +26,7 @@ import { openWorkspaceFile, pickWorkspaceFile } from '../services/workspaceActio
 import WorkspaceResourceSwitcher from './WorkspaceResourceSwitcher';
 import SshResourcesAction from './SshResourcesAction';
 import UnifiedStartPage from './UnifiedStartPage';
-import AcpLauncher from './AcpLauncher';
+import AgentLauncher from './AgentLauncher';
 import type { TerminalSpec } from '../model/windowLayout';
 import NewTabModal from './NewTabModal';
 import { useWorkspaceHistory } from '../hooks/useWorkspaceHistory';
@@ -44,7 +44,7 @@ type Creation = 'terminal' | 'document' | 'conversation';
 type Addition =
   | { kind: 'tab'; id: string }
   | { kind: 'existing'; id: string }
-  | { kind: 'new'; resource: Creation }
+  | { kind: 'new'; resource: Creation; cwd?: string }
   | { kind: 'agent'; harness: string; cwd?: string }
   | { kind: 'terminal'; spec: TerminalSpec }
   | { kind: 'file'; file: EditorFile };
@@ -80,8 +80,7 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
   const focused = cells.find((cell) => cell.id === state.focused) ?? cells[0];
   const placed = new Set(cells.map((cell) => cell.resourceId));
   const anchor = (trigger: HTMLButtonElement, split: boolean) => {
-    const box = trigger.getBoundingClientRect();
-    setMenu({ anchor: { x: box.right, y: box.bottom + 4, trigger, align: 'end' }, split });
+    setMenu({ anchor: { ...dropdownAnchorBelow(trigger), trigger }, split });
   };
   useEffect(() => {
     if (!state.choosingSplit || !visible || !newButton.current) return;
@@ -125,7 +124,7 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
     else if (placement.kind === 'existing') {
       state.place(placement.id, target);
       focusUnifiedResource(placement.id);
-    } else if (placement.kind === 'new') createUnifiedResource(placement.resource, undefined, target);
+    } else if (placement.kind === 'new') createUnifiedResource(placement.resource, undefined, target, placement.cwd);
     else if (placement.kind === 'terminal') createUnifiedTerminal(placement.spec, target);
     else if (placement.kind === 'file') {
       const id = createScopedResource({ file: placement.file });
@@ -146,6 +145,7 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
   const pickerAnchor = (rowAnchor?: MenuAnchor, menuAnchor?: MenuAnchor): DropdownAnchor | undefined => {
     const toolbar = newButton.current?.getBoundingClientRect();
     const trigger = menuAnchor?.trigger;
+    if (trigger === newButton.current) return dropdownAnchorBelow(trigger);
     // A menu on the tab strip's empty area opens under the toolbar; a menu on a tab row
     // keeps the picker beside the action that was selected.
     if (toolbar && menuAnchor && trigger && trigger.closest('.folder-header') && !trigger.closest('.folder-tab')) {
@@ -177,7 +177,7 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
         void openWorkspaceFile();
       },
     },
-    { label: t('ACP agents'), onClick: (row, menuAnchor) => setLauncher(pickerOrigin(row, menuAnchor)) },
+    { label: t('Agents'), onClick: (row, menuAnchor) => setLauncher(pickerOrigin(row, menuAnchor)) },
   ];
   const focusedResource = resources.find((resource) => resource.id === focused?.resourceId);
   return (
@@ -192,6 +192,10 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
           onSelect={strip.onSelect}
           onClose={strip.onClose}
           onMove={strip.onMove}
+          onDropOutsideWindow={strip.onDropOutsideWindow}
+          canDropOutsideWindow={strip.canDropOutsideWindow}
+          onDragSingleTab={strip.onDragSingleTab}
+          onTrackWindowDrag={strip.onTrackWindowDrag}
           grouping={strip.grouping}
           onRename={strip.onRename}
           tabActions={strip.tabActions}
@@ -217,8 +221,12 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
                   <PanelRight size={16} />
                 </IconButton>
               )}
+            </>
+          }
+          creation={
+            <>
               <IconButton compact aria-label={t('Open file')} data-tip={t('Open file')} onClick={() => void openWorkspaceFile()}>
-                <FolderOpen size={16} />
+                <FolderOpenSmall size={iconSizes.compact} />
               </IconButton>
               <IconButton
                 ref={newButton}
@@ -234,8 +242,9 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
       </WorkspaceHeader>
       {state.startActive && (
         <UnifiedStartPage
-          onNew={(kind) => (kind === 'terminal' ? setTerminalPicker({ source: 'shell', split: false }) : newItem(kind))}
+          onNew={newItem}
           onOpen={() => void openWorkspaceFile()}
+          onTerminal={(anchor) => setTerminalPicker({ source: 'shell', split: false, anchor })}
           onConnect={(anchor) => setTerminalPicker({ source: 'ssh', split: false, anchor })}
           onAgent={(anchor) => setLauncher({ split: false, anchor })}
         />
@@ -278,13 +287,17 @@ export default function UnifiedWorkspace({ active }: { active: boolean }) {
           )}
         />
       )}
-      <AcpLauncher
+      <AgentLauncher
         open={!!launcher}
         anchor={launcher?.anchor}
         onClose={() => setLauncher(null)}
-        onPick={(name, cwd) => {
-          if (launcher?.split) setPlacement({ kind: 'agent', harness: name, cwd });
-          else connectUnifiedAgent(name, undefined, cwd);
+        onPick={(agent, cwd) => {
+          if (launcher?.split)
+            setPlacement(
+              agent.driver === 'builtin' ? { kind: 'new', resource: 'conversation', cwd } : { kind: 'agent', harness: agent.name, cwd },
+            );
+          else if (agent.driver === 'builtin') createUnifiedResource('conversation', undefined, undefined, cwd);
+          else connectUnifiedAgent(agent.name, undefined, cwd);
           setLauncher(null);
         }}
       />

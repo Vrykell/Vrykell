@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@i18n';
-import { ArrowRight, ChevronRight, FolderOpen, iconSizes, Search, Settings } from '@ui/icons';
+import { ChevronRight, FolderOpen, iconSizes, Search, Settings } from '@ui/icons';
 import { TextInput } from '@ui/fields/TextInput';
 import { OutlineButton } from '@ui/actions/OutlineButton';
 import ErrorBox from '@ui/feedback/ErrorBox';
@@ -10,26 +10,20 @@ import { harnessMark } from '@features/agent/components/HarnessBadge';
 import { useSessionStore, useUiStore } from '@features/workspace';
 import { acpHarnesses, acpWorkspaceRoot } from '@platform/api/acp';
 import { invoke } from '@platform/diagnostics';
-import AppMark from '@ui/icons/AppMark';
+import { agentCatalog, type AgentEntry, type AgentInstance } from '@features/chat/model/agentCatalog';
+import { createAgentSession } from '@features/chat/services/agentDrivers';
+import type { HarnessConfig } from '@platform/api/acp';
 import { useAiConfigStore, useUsageStore } from '@features/agent';
 import { formatCompact } from '@features/agent/model/usageStats';
 import LaunchStats from './LaunchStats';
 import { pickPath } from '@platform/api/fs';
 
-interface LauncherEntry {
-  name: string;
-  command: string;
-  args: string[];
-  enabled: boolean;
-}
-
-export default function AcpLauncher({
+export default function AgentLauncher({
   open,
   onClose,
   embedded = false,
   suspended = false,
   onPick,
-  onNewConversation,
   cwd,
   anchor,
 }: {
@@ -37,12 +31,11 @@ export default function AcpLauncher({
   onClose: () => void;
   embedded?: boolean;
   suspended?: boolean;
-  onPick?: (name: string, cwd?: string) => void;
-  onNewConversation?: () => void;
+  onPick?: (instance: AgentInstance, cwd?: string) => void;
   cwd?: string;
   anchor?: DropdownAnchor;
 }) {
-  const [list, setList] = useState<LauncherEntry[] | null>(null);
+  const [list, setList] = useState<HarnessConfig[] | null>(null);
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
@@ -75,24 +68,23 @@ export default function AcpLauncher({
     setDirectory(cwd ?? '');
     setError('');
     setList(null);
-    setSelected(onNewConversation ? -1 : 0);
+    setSelected(0);
     setKeyboardNavigation(false);
     requestAnimationFrame(() => inputRef.current?.focus());
+    let current = true;
     void acpHarnesses()
-      .then((entries) =>
-        setList(
-          entries.map((entry) => ({
-            name: entry.name,
-            command: entry.command,
-            args: entry.args,
-            enabled: entry.enabled,
-          })),
-        ),
-      )
-      .catch((error: unknown) => setError(String(error)));
+      .then((entries) => {
+        if (current) setList(entries);
+      })
+      .catch((error: unknown) => {
+        if (current) setError(String(error));
+      });
     void acpWorkspaceRoot()
       .then((root) => setWorkspaceRoot(typeof root === 'string' ? root : ''))
       .catch(() => setWorkspaceRoot(''));
+    return () => {
+      current = false;
+    };
   }, [open, revision]);
 
   useEffect(() => {
@@ -106,18 +98,24 @@ export default function AcpLauncher({
     }
   }, [open, list, installed]);
 
+  const catalog = useMemo(
+    () => agentCatalog(list ?? [], models.find((model) => model.id === activeModel)?.name),
+    [list, models, activeModel],
+  );
   const ready = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return (list ?? []).filter(
-      (entry) => !needle || `${entry.name} ${entry.command} ${entry.args.join(' ')}`.toLowerCase().includes(needle),
-    );
-  }, [list, query]);
+    return catalog.filter((entry) => !needle || `${entry.label} ${entry.detail}`.toLowerCase().includes(needle));
+  }, [catalog, query]);
 
-  useEffect(() => setSelected(onNewConversation ? -1 : 0), [query, Boolean(onNewConversation)]);
+  useEffect(() => setSelected(0), [query]);
 
-  const start = (entry: LauncherEntry) => {
-    if (onPick) onPick(entry.name, directory.trim() || undefined);
-    else useSessionStore.getState().openHarnessTab(entry.name, directory.trim() || undefined);
+  const start = (entry: AgentEntry) => {
+    const cwd = directory.trim() || undefined;
+    if (onPick) onPick(entry.instance, cwd);
+    else {
+      createAgentSession(entry.instance, 'main', cwd);
+      useSessionStore.getState().openHarnessTab();
+    }
     onClose();
   };
 
@@ -131,16 +129,11 @@ export default function AcpLauncher({
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setKeyboardNavigation(true);
-      setSelected((value) => Math.max(value - 1, onNewConversation ? -1 : 0));
+      setSelected((value) => Math.max(value - 1, 0));
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (selected === -1 && onNewConversation) {
-        onNewConversation();
-        onClose();
-        return;
-      }
       const entry = ready[selected];
-      if (entry && entry.enabled && installed[entry.command.trim()] !== false) start(entry);
+      if (entry && entry.enabled && (!entry.command || installed[entry.command] !== false)) start(entry);
     }
   };
 
@@ -157,6 +150,7 @@ export default function AcpLauncher({
         value={directory}
         aria-label={t('Project folder')}
         data-testid="acp-launcher-directory"
+        data-tip={t('Project folder')}
         placeholder={workspaceRoot ? t('New folder in {{path}}', { path: workspaceRoot }) : t('Default project folder')}
         onChange={(event) => setDirectory(event.target.value)}
       />
@@ -181,7 +175,7 @@ export default function AcpLauncher({
         onClose={onClose}
         panelRef={dialogRef}
         anchor={anchor}
-        aria-label={t('ACP')}
+        aria-label={t('Choose agent')}
         className="acp-profile-dropdown"
         data-testid="acp-launcher"
         data-embedded="false"
@@ -190,8 +184,8 @@ export default function AcpLauncher({
         onKeyDown={handleKey}>
         <section className="new-tab-section">
           <h2>
-            {t('ACP agents')}
-            {list ? ` · ${list.length}` : ''}
+            {t('Agents')}
+            {list ? ` · ${catalog.length}` : ''}
           </h2>
           {folder}
           <button type="button" className="new-tab-row workspace-floating-row" onClick={configure}>
@@ -206,8 +200,8 @@ export default function AcpLauncher({
               value={query}
               data-testid="acp-launcher-search"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('Search servers…')}
-              aria-label={t('Search servers…')}
+              placeholder={t('Search agents…')}
+              aria-label={t('Search agents…')}
             />
           </div>
           {error && (
@@ -224,24 +218,24 @@ export default function AcpLauncher({
           )}
           {list && !ready.length && (
             <div className="new-tab-empty" data-testid="acp-launcher-none">
-              {t(list.length ? 'No matching servers' : 'No agents configured')}
+              {t('No matching agents')}
             </div>
           )}
           <div className="new-tab-option-list acp-profile-list">
             {ready.map((entry, index) => {
-              const missing = installed[entry.command.trim()] === false;
+              const missing = !!entry.command && installed[entry.command] === false;
               const usable = entry.enabled && !missing;
-              const Mark = harnessMark(entry.name);
+              const Mark = harnessMark(entry.label);
               const status = t(missing ? 'Not installed on PATH' : entry.enabled ? 'Ready' : 'Disabled');
               return (
                 <button
                   type="button"
-                  key={entry.name}
+                  key={entry.id}
                   className="new-tab-row workspace-floating-row"
-                  data-testid={`acp-launcher-${entry.name}`}
+                  data-testid={entry.instance.driver === 'builtin' ? 'ai-start-new-conversation' : `acp-launcher-${entry.label}`}
                   data-keyboard-active={keyboardNavigation && selected === index}
                   disabled={!usable}
-                  data-tip={`${entry.name} · ${entry.command} ${entry.args.join(' ')} · ${status}`}
+                  data-tip={`${entry.label} · ${entry.detail} · ${status}`}
                   onMouseEnter={() => {
                     setSelected(index);
                     setKeyboardNavigation(false);
@@ -250,7 +244,7 @@ export default function AcpLauncher({
                   <span className="identity-icon" data-colored="true">
                     <Mark size={20} />
                   </span>
-                  <span>{entry.name}</span>
+                  <span>{entry.label}</span>
                   <small className="acp-profile-status">{status}</small>
                 </button>
               );
@@ -270,36 +264,14 @@ export default function AcpLauncher({
       className={embedded ? 'ai-launchpad' : 'workspace-floating workspace-floating-dialog ai-launchpad'}
       role={embedded ? 'region' : 'dialog'}
       aria-modal={embedded ? undefined : true}
-      aria-label={t('ACP')}
+      aria-label={t('Choose agent')}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={handleKey}>
       <header className="ai-launch-header">
-        <h2 className="ai-launch-title">{t(onNewConversation ? 'Start a conversation' : 'ACP')}</h2>
-        {embedded && <p className="ai-launch-description">{t('Choose a conversation or a connected agent.')}</p>}
+        <h2 className="ai-launch-title">{t('Start a conversation')}</h2>
+        {embedded && <p className="ai-launch-description">{t('Choose an agent for this conversation.')}</p>}
       </header>
       <div className="ai-launch-body">
-        {onNewConversation && (
-          <button
-            type="button"
-            className="ai-launch-option ai-launch-native"
-            data-testid="ai-start-new-conversation"
-            data-keyboard-active={keyboardNavigation && selected === -1}
-            onMouseEnter={() => {
-              setSelected(-1);
-              setKeyboardNavigation(false);
-            }}
-            onClick={() => {
-              onNewConversation();
-              onClose();
-            }}>
-            <AppMark size={32} />
-            <span className="ai-launch-copy">
-              <strong>{t('New conversation')}</strong>
-              <small>{models.find((model) => model.id === activeModel)?.name || t('Chat with your configured models')}</small>
-            </span>
-            <ArrowRight size={iconSizes.control} />
-          </button>
-        )}
         {embedded && (
           <LaunchStats
             items={[
@@ -309,15 +281,15 @@ export default function AcpLauncher({
             ]}
           />
         )}
-        <section className="ai-launch-agents" aria-label={t('ACP agents')}>
+        <section className="ai-launch-agents" aria-label={t('Agents')}>
+          {folder}
           <div className="ai-launch-section-heading">
             <h3>
-              {t('ACP agents')}
-              {list && <span>{list.length}</span>}
+              {t('Agents')}
+              {list && <span>{catalog.length}</span>}
             </h3>
             <OutlineButton onClick={configure}>{t('Configure servers')}</OutlineButton>
           </div>
-          {folder}
           <div className="workspace-sidebar-search ai-launch-search">
             <Search size={iconSizes.compact} />
             <TextInput
@@ -325,8 +297,8 @@ export default function AcpLauncher({
               value={query}
               data-testid="acp-launcher-search"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('Search servers…')}
-              aria-label={t('Search servers…')}
+              placeholder={t('Search agents…')}
+              aria-label={t('Search agents…')}
             />
           </div>
           {error && (
@@ -343,21 +315,21 @@ export default function AcpLauncher({
           )}
           {list && ready.length === 0 && (
             <div className="ai-launch-empty" data-testid="acp-launcher-none">
-              {t(list.length ? 'No matching servers' : 'No agents configured')}
+              {t('No matching agents')}
             </div>
           )}
           <div className="ai-launch-grid">
             {ready.map((entry, index) => {
-              const missing = installed[entry.command.trim()] === false;
+              const missing = !!entry.command && installed[entry.command] === false;
               const usable = entry.enabled && !missing;
-              const Mark = harnessMark(entry.name);
+              const Mark = harnessMark(entry.label);
               return (
                 <button
-                  key={entry.name}
+                  key={entry.id}
                   type="button"
                   className="ai-launch-option"
                   data-keyboard-active={keyboardNavigation && index === selected}
-                  data-testid={`acp-launcher-${entry.name}`}
+                  data-testid={entry.instance.driver === 'builtin' ? 'ai-start-new-conversation' : `acp-launcher-${entry.label}`}
                   disabled={!usable}
                   onClick={() => start(entry)}
                   onMouseEnter={() => {
@@ -368,15 +340,15 @@ export default function AcpLauncher({
                     <Mark size={28} />
                   </span>
                   <span className="ai-launch-copy">
-                    <strong>{entry.name}</strong>
-                    <small>
-                      {entry.command} {entry.args.join(' ')}
-                    </small>
+                    <strong>{entry.label}</strong>
+                    <small>{entry.detail}</small>
                   </span>
                   <ChevronRight size={iconSizes.compact} />
                   <span className="ai-launch-availability" data-ready={usable} data-missing={missing}>
                     {missing ? t('Not installed on PATH') : entry.enabled ? t('Ready') : t('Disabled')}
-                    <span className="ai-launch-usage">{t('{{count}} turns', { count: usage[entry.name]?.turns ?? 0 })}</span>
+                    {entry.instance.driver === 'acp' && (
+                      <span className="ai-launch-usage">{t('{{count}} turns', { count: usage[entry.label]?.turns ?? 0 })}</span>
+                    )}
                   </span>
                 </button>
               );
