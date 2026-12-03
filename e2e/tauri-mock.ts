@@ -540,6 +540,12 @@ export async function setupTauriMock(page: Page | BrowserContext, opts: TauriMoc
       const OSC7 = (p: string) => `\x1b]7;file://host${p}\x07`;
 
       function emit(event: string, payload: unknown) {
+        if (event === 'pty-moved') {
+          for (const session of payload as { inputEpoch: number; outputSequence: number }[]) {
+            inputEpoch = session.inputEpoch;
+            outputSequence = session.outputSequence;
+          }
+        }
         const cbId = eventListeners.get(event);
         if (cbId !== undefined) {
           (window as unknown as Record<string, (e: unknown) => void>)[`_${cbId}`]?.({ event, id: 0, payload });
@@ -637,6 +643,8 @@ export async function setupTauriMock(page: Page | BrowserContext, opts: TauriMoc
       }
 
       let inputEpoch = 0;
+      let outputSequence = 0;
+      let transferringOutput: { id: string; events: ReturnType<typeof scanEvents>; inputEpoch: number; sequence: number }[] | undefined;
       function emitOutput(data: string) {
         const events = scanEvents(data);
         if (
@@ -648,8 +656,9 @@ export async function setupTauriMock(page: Page | BrowserContext, opts: TauriMoc
           )
         )
           inputEpoch++;
-        const epoch = inputEpoch;
-        setTimeout(() => emit('pty-output', { id: 'e2e-session', events, inputEpoch: epoch }), 10);
+        const batch = { id: 'e2e-session', events, inputEpoch, sequence: ++outputSequence };
+        transferringOutput?.push(batch);
+        setTimeout(() => emit('pty-output', batch), 10);
       }
 
       /** Send the initial prompt, switching the scene from classic to blockList.
@@ -1126,16 +1135,30 @@ export async function setupTauriMock(page: Page | BrowserContext, opts: TauriMoc
               return undefined;
             case 'pty_input_epoch':
               return inputEpoch;
+            case 'pty_prepare_window_move':
+              transferringOutput = [];
+              return outputSequence;
             case 'pty_move_to_window':
               windowOps.push({ command: cmd, label: args.target as string, value: args.moves });
               if (!(args.moves as { inputEpoch: number }[]).every((move) => move.inputEpoch === inputEpoch)) {
                 throw new Error('The terminal changed during the move');
               }
+              const lateOutput = (window as Window & { __PTY_MOVE_LATE_OUTPUT__?: string }).__PTY_MOVE_LATE_OUTPUT__;
+              if (lateOutput) emitOutput(lateOutput);
               sendTool({
                 event: 'pty-moved',
                 label: args.target as string,
-                payload: (args.moves as { id: string }[]).map((move) => move.id),
+                payload: (args.moves as { id: string; inputEpoch: number; outputSequence?: number }[]).map((move) => ({
+                  id: move.id,
+                  inputEpoch: move.inputEpoch,
+                  outputSequence,
+                  output:
+                    move.outputSequence === undefined
+                      ? []
+                      : (transferringOutput ?? []).filter((batch) => batch.sequence > move.outputSequence!),
+                })),
               });
+              transferringOutput = undefined;
               return undefined;
             case 'pty_close':
               closes.push({ id: args.id });
