@@ -237,6 +237,7 @@ export default function PanelTabs({ active = true }: { active?: boolean }) {
             </IconBtn>
             <IconBtn
               title={t('New terminal options')}
+              className="folder-create-dropdown"
               data-testid="tab-new-btn"
               aria-haspopup="dialog"
               onClick={(event) => setModal({ anchor: dropdownAnchorBelow(event.currentTarget) })}>

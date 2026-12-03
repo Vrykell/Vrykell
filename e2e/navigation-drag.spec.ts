@@ -92,15 +92,21 @@ test('Escape cancels the preview without toggling or saving a panel', async ({ p
   await expect(panel(page).getByText('notes.txt')).toBeVisible();
 });
 
-test('search stays next to the auxiliary controls and clears the tabs at every width', async ({ page }) => {
+test('search and history navigation clear the tabs and lead the auxiliary controls at every width', async ({ page }) => {
   for (const width of [1550, 1240, 900, 720]) {
     await page.setViewportSize({ width, height: 600 });
     const search = (await page.getByTestId('global-search-trigger').boundingBox())!;
+    const back = (await page.getByTestId('workspace-history-back').boundingBox())!;
+    const forward = (await page.getByTestId('workspace-history-forward').boundingBox())!;
     const strip = (await page.getByTestId('workspace-instance-bar').boundingBox())!;
     const actions = (await page.locator('.workspace-title-actions').boundingBox())!;
     const auxiliary = (await zone(page).boundingBox())!;
     expect(search.x - strip.x - strip.width).toBeGreaterThanOrEqual(44);
-    expect(auxiliary.x - search.x - search.width).toBeCloseTo(10, 0);
+    expect(back.x).toBeGreaterThanOrEqual(search.x + search.width);
+    expect(forward.x).toBeGreaterThanOrEqual(back.x + back.width);
+    const auxiliaryGap = auxiliary.x - forward.x - forward.width;
+    expect(auxiliaryGap).toBeGreaterThanOrEqual(6);
+    expect(auxiliaryGap).toBeLessThanOrEqual(10);
     expect(actions.x + actions.width).toBeLessThanOrEqual(width);
   }
 });

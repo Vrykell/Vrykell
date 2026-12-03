@@ -350,7 +350,7 @@ export default function GroupedTabList({
                     className="folder-tab tab-group-header"
                     data-reorder-handle
                     data-group-header-id={group.id}
-                    data-group-anchor="true"
+                    data-group-anchor={collapsed && group.members.includes(selected) ? 'true' : undefined}
                     data-testid={`group-header-${group.id}`}
                     data-reorder-item={group.id}
                     data-reorder-kind="group"

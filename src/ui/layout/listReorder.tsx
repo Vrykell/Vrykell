@@ -562,14 +562,14 @@ export function useListReorderDrag({
     if (target.closest('input, [data-no-drag]') || (target.closest('button') && !target.closest('[data-reorder-handle]'))) return;
     event.stopPropagation();
     cleanupRef.current?.();
-    const source = target.closest<HTMLElement>('[data-reorder-handle]') ?? event.currentTarget;
+    const row = event.currentTarget;
+    const source = target.closest<HTMLElement>('[data-reorder-handle]') ?? row;
     const { pointerId, clientX, clientY } = event;
-    const motion = createListReorderMotion(event.currentTarget, item, { x: clientX, y: clientY }, options);
-    const { drag, scrollLeft } = motion;
+    const scrollLeft = row.closest<HTMLElement>('[data-reorder-list]')?.scrollLeft ?? 0;
     useListReorder.getState().prepare({ listId, scrollLeft });
     // A tab press can replace its header; the captured gesture retains its original drop handler.
     const drop = dropRef.current;
-    let started = false;
+    let motion: ReturnType<typeof createListReorderMotion> | undefined;
     let canceled = false;
     let nativeDrag = false;
     let clickTimer: ReturnType<typeof setTimeout> | undefined;
@@ -577,14 +577,14 @@ export function useListReorderDrag({
     capture.setPointerCapture?.(pointerId);
     const move = (next: PointerEvent) => {
       if (next.pointerId !== pointerId || canceled) return;
-      if (!started && Math.hypot(next.clientX - clientX, next.clientY - clientY) < 6) return;
-      if (!started) {
-        started = true;
+      if (!motion) {
+        if (Math.hypot(next.clientX - clientX, next.clientY - clientY) < 6) return;
+        motion = createListReorderMotion(row, item, { x: clientX, y: clientY }, options);
         if (onStart) {
           // Selecting a tab can unmount its header. Keep the drag captured by the document.
           capture = document.documentElement;
           capture.setPointerCapture?.(pointerId);
-          if (onStart(drag, next) === true) {
+          if (onStart(motion.drag, next) === true) {
             nativeDrag = true;
             clean('canceled');
             return;
@@ -594,10 +594,10 @@ export function useListReorderDrag({
       }
       next.preventDefault();
       motion.move(next.clientX, next.clientY);
-      onDragMove?.(drag, next);
+      onDragMove?.(motion.drag, next);
     };
     const suppressClick = (next: MouseEvent) => {
-      if ((started || canceled) && (!nativeDrag || next.detail > 0)) {
+      if ((motion || canceled) && (!nativeDrag || next.detail > 0)) {
         next.preventDefault();
         next.stopImmediatePropagation();
       }
@@ -611,7 +611,7 @@ export function useListReorderDrag({
       if (event.pointerId === pointerId) clickTimer = setTimeout(removeClick, 0);
     };
     const clean = (reason: ListReorderEnd) => {
-      motion.stop();
+      motion?.stop();
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', loseCapture, true);
@@ -619,7 +619,7 @@ export function useListReorderDrag({
       window.removeEventListener('blur', loseCapture);
       if (capture.hasPointerCapture?.(pointerId)) capture.releasePointerCapture(pointerId);
       useListReorder.getState().end();
-      if (started) onDragEnd?.(item.id, reason);
+      if (motion) onDragEnd?.(item.id, reason);
       if (nativeDrag) {
         // The native move starts before pointerup. Protect the original row until release or a new press.
         window.addEventListener('pointerup', afterNativeRelease, true);
@@ -635,9 +635,9 @@ export function useListReorderDrag({
     };
     const up = (next: PointerEvent) => {
       if (next.pointerId !== pointerId) return;
-      if (started && !canceled) {
+      if (motion && !canceled) {
         motion.move(next.clientX, next.clientY);
-        if (!onDropOutside?.(drag, next)) drop(drag, useListReorder.getState().target);
+        if (!onDropOutside?.(motion.drag, next)) drop(motion.drag, useListReorder.getState().target);
       }
       clean('released');
     };
@@ -648,9 +648,9 @@ export function useListReorderDrag({
         next.stopImmediatePropagation();
         if (next.repeat) return;
         canceled = true;
-        motion.stop();
+        motion?.stop();
         useListReorder.getState().end();
-        if (started) onDragEnd?.(item.id, 'canceled');
+        if (motion) onDragEnd?.(item.id, 'canceled');
         // Keep capture until release so cancellation cannot turn into a row click.
       }
     };

@@ -82,6 +82,7 @@
 }
 .folder-tab:is([data-active='true'], [data-tab-surface='true']) {
   background: var(--folder-tab-paint);
+  box-shadow: 0 var(--folder-tab-join-depth, 0px) var(--folder-tab-paint);
   color: var(--text-primary);
   z-index: 1;
 }
@@ -97,7 +98,7 @@
 .folder-tab:is([data-active='true'], [data-group-card='true'], [data-tab-surface='true'], .folder-tab-preview)::after {
   content: '';
   position: absolute;
-  bottom: 0;
+  bottom: calc(-1 * var(--folder-tab-join-depth, 0px));
   width: 9px;
   height: 8px;
   pointer-events: none;
@@ -120,35 +121,50 @@
 .folder-tab-content {
   display: flex;
   align-items: center;
+  flex: 1;
   min-width: 0;
   border-radius: 6px;
 }
 .folder-tab .inline-rename-input {
-  flex: 1 1 120px;
-  width: min(160px, 30vw);
+  flex: 0 1 144px;
+  width: min(144px, 30vw);
+  margin-inline: auto;
   min-width: 72px;
-  min-height: 24px;
-  height: 24px;
-  padding: 2px 6px;
+  min-height: 22px;
+  height: 22px;
+  padding: 1px 6px;
   font-size: var(--fs-caption);
 }
 .folder-tab-list:not(:has([data-reorder-dragging='true'])) .folder-tab:not([data-active='true'], .tab-group-header):hover {
   z-index: 2;
+  color: var(--text-primary);
+}
+.folder-tab-list:not(:has([data-reorder-dragging='true']))
+  .folder-tab:not([data-active='true'], .tab-group-header):hover
+  > .folder-tab-content::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--folder-tab-hover-block-insets, 2px);
+  inset-inline: 4px;
+  z-index: -1;
   border-radius: var(--radius-inner);
-  background: var(--hover);
+  background: var(--folder-tab-hover, var(--tab-hover));
+  pointer-events: none;
 }
 .folder-tab-content > button[role='tab'] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex: 1;
+  gap: 6px;
   min-width: 0;
   height: 28px;
-  padding: 0 6px;
+  padding-block: 0;
+  padding-inline: 6px 2px;
   border: 0;
   border-radius: 0;
   background: transparent;
   color: inherit;
-  font: var(--fs-caption)/1.5 var(--font-ui);
+  font: var(--fs-label)/calc(20px * var(--ui-font-scale)) var(--font-ui);
   cursor: pointer;
   touch-action: none;
 }
@@ -157,7 +173,9 @@
   outline-offset: -1px;
   border-radius: var(--radius-inner);
 }
-.folder-tab-content > button[role='tab'] > span {
+.folder-tab-content > button[role='tab'] > span:last-child {
+  position: relative;
+  inset-block-start: -1px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -165,21 +183,48 @@
 .folder-tab-content > button[role='tab'] > :is(svg, img) {
   flex-shrink: 0;
 }
+.folder-tab-content > button.icon-button[data-no-drag] {
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 50%;
+  background-clip: content-box;
+  transition: none;
+}
+.folder-tab-content > button.icon-button[data-no-drag]:is(:hover, :focus-visible, :active) {
+  background-color: color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+.folder-tab-content > button.icon-button[data-no-drag]:active {
+  background-color: color-mix(in srgb, var(--text-primary) 19%, transparent);
+}
+.folder-tab-content > button.icon-button[data-no-drag]:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: -6px;
+}
+@container workspace-tab (max-width: 92px) {
+  .folder-tab[data-active='false'] > .folder-tab-content > button.icon-button[data-no-drag] {
+    display: none;
+  }
+}
 .folder-tab-preview {
+  --folder-tab-join-depth: 4px;
   width: 100%;
   height: 100%;
+  padding-block: 0;
   background: var(--folder-tab-paint);
+}
+:root:has(.application-window[data-platform='macos']) .folder-tab-preview {
+  --folder-tab-join-depth: 7px;
 }
 .folder-tab-preview:not([data-active='true']) {
   --folder-tab-surface: var(--surface);
 }
 /* The floating layer can round its bottom edge differently from the toolbar. */
 .folder-tab-preview[data-active='true'] {
-  box-shadow: 0 1px var(--folder-tab-paint);
+  box-shadow: 0 calc(var(--folder-tab-join-depth, 0px) + 1px) var(--folder-tab-paint);
 }
 .folder-tab-preview[data-active='true']::before,
 .folder-tab-preview[data-active='true']::after {
-  bottom: -1px;
+  bottom: calc(-1px - var(--folder-tab-join-depth, 0px));
   height: 9px;
 }
 .list-reorder-item-preview[data-detaching='true'] .folder-tab-preview {

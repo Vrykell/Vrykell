@@ -208,11 +208,11 @@ function FolderTabContent({
               onStartRename();
             }}>
             {item.icon}
-            <span>{item.label}</span>
+            <span data-tip-overflow={item.tip === item.label ? '' : undefined}>{item.label}</span>
           </button>
           {onClose && (
             <IconButton compact data-no-drag data-testid={item.closeTestId} aria-label={item.closeLabel} onClick={() => onClose(item.id)}>
-              <X size={14} />
+              <X size={12} />
             </IconButton>
           )}
         </>

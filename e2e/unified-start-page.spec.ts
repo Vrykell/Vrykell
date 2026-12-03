@@ -17,6 +17,8 @@ for (const theme of ['dark', 'light'])
       await expect(start.getByRole('button', { name: '新建文件', exact: true })).toBeInViewport();
       const buttons = start.getByRole('button');
       await expect(buttons).toHaveCount(6);
+      const widths = await buttons.evaluateAll((actions) => actions.map((element) => element.clientWidth));
+      expect(new Set(widths).size).toBe(1);
       for (const button of await buttons.all()) {
         const size = await button.evaluate((element) => ({
           height: element.clientHeight,
@@ -24,6 +26,7 @@ for (const theme of ['dark', 'light'])
           content: element.scrollWidth,
         }));
         expect(size.height).toBeLessThanOrEqual(30);
+        expect(size.width).toBeLessThan(120);
         expect(size.content).toBeLessThanOrEqual(size.width + 1);
       }
       await page.screenshot({ path: info.outputPath(`unified-start-${theme}-${width}.png`) });
@@ -51,6 +54,8 @@ test('keeps the English start actions on one line', async ({ page }, info) => {
   await expect(start.getByRole('button', { name: 'Connect a server' })).toHaveText('Connect');
   for (const width of [1240, 760]) {
     await page.setViewportSize({ width, height: 800 });
+    const widths = await buttons.evaluateAll((actions) => actions.map((element) => element.clientWidth));
+    expect(new Set(widths).size).toBe(1);
     for (const button of await buttons.all()) {
       const size = await button.evaluate((element) => ({
         height: element.clientHeight,

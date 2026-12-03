@@ -347,7 +347,7 @@ test('dragging the selected first file leaves the remaining tabs visible in a na
 });
 
 for (const direction of ['left', 'right']) {
-  test(`selects on press and exchanges unequal tabs to the ${direction} after half an overlap`, async ({ page }, info) => {
+  test(`selects on drag and exchanges tabs to the ${direction} after half an overlap`, async ({ page }, info) => {
     const middle = 'src/document-with-a-much-longer-name-than-its-neighbors.ts';
     const paths = ['first.ts', middle, 'last.ts'];
     await page.evaluate(
@@ -375,8 +375,7 @@ for (const direction of ['left', 'right']) {
     await expect(source).toHaveAttribute('aria-selected', 'false');
     await page.mouse.move(grabX, y);
     await page.mouse.down();
-    await expect(source).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('file-editor').locator('.folder-path')).toContainText(middle);
+    await expect(source).toHaveAttribute('aria-selected', 'false');
     await expect(page.locator('[data-reorder-preview]')).toHaveCount(0);
     const neighborName = direction === 'left' ? paths[0]! : paths[2]!;
     const neighbor = strip.getByRole('tab', { name: neighborName, exact: true });
@@ -391,6 +390,7 @@ for (const direction of ['left', 'right']) {
     const preview = page.locator('[data-reorder-preview="item"]');
     await expect(preview).toHaveCount(1);
     await expect(preview.locator('.folder-tab')).toHaveAttribute('data-active', 'true');
+    await expect(page.getByTestId('file-editor').locator('.folder-path')).toContainText(middle);
     await page.mouse.move(await destinationAtScroll(), y, { steps: 6 });
     const neighborX = () =>
       neighbor.evaluate(
@@ -466,7 +466,7 @@ test('moving the selected document backward never detaches or reloads its editor
 for (const width of [1240, 760]) {
   test(`dragging file tabs scrolls both strip edges with a stationary pointer at width ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 800 });
-    const paths = Array.from({ length: 6 }, (_, index) => `src/drag-scroll-document-${index}-with-long-name.ts`);
+    const paths = Array.from({ length: 12 }, (_, index) => `src/drag-scroll-document-${index}-with-long-name.ts`);
     await page.evaluate(
       (paths) =>
         localStorage.setItem(
@@ -483,6 +483,7 @@ for (const width of [1240, 760]) {
     for (const path of paths) await openWorking(page, path);
     await openWorking(page, paths[0]);
     const strip = page.getByRole('tablist', { name: '已打开的文件与比较' });
+    await expect.poll(() => strip.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(160);
     const bounds = (await strip.boundingBox())!;
     const source = (await strip.getByRole('tab').first().boundingBox())!;
     const row = (await strip.locator('.folder-tab').first().boundingBox())!;

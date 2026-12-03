@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { iconSizes, Search, PanelLeft } from '@ui/icons';
+import { ArrowLeft, ArrowRight, iconSizes, Search, PanelLeft } from '@ui/icons';
 import { IconButton } from '@ui/actions/IconButton';
-import { TextButton } from '@ui/actions/TextButton';
 import { WorkspaceHeaderSlot } from '@ui/layout/WorkspaceHeader';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useUiStore, useWorkspaceNavigation } from '@features/workspace';
 import { WORKSPACE_AREA_LABELS } from '../stores/navigation';
+import { goBackWorkspaceArea, goForwardWorkspaceArea } from '../services/areaHistory';
 import DockNavigation from './DockNavigation';
 import WindowControls from '@features/workspace/components/WindowControls';
 import WindowMenu from './WindowMenu';
@@ -23,6 +23,8 @@ export default function TopDock({
   const settingsOpen = useUiStore((state) => state.settingsOpen);
   const area = useWorkspaceNavigation((state) => state.area);
   const collapsed = useWorkspaceNavigation((state) => state.collapsed);
+  const canGoBack = useWorkspaceNavigation((state) => state.areaHistoryIndex > 0);
+  const canGoForward = useWorkspaceNavigation((state) => state.areaHistoryIndex < state.areaHistory.length - 1);
   const workspaceTitle = t(WORKSPACE_AREA_LABELS[area]);
   const [fullscreen, setFullscreen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
@@ -83,8 +85,9 @@ export default function TopDock({
       <WorkspaceHeaderSlot visible={showTabs} />
       <div className="workspace-title-drag" data-reorder-clearance data-tauri-drag-region />
       <div className="workspace-title-actions">
-        <TextButton
-          className="workspace-global-search"
+        <IconButton
+          compact
+          data-subtle
           data-testid="global-search-trigger"
           aria-label={t('Global search')}
           aria-haspopup="dialog"
@@ -92,8 +95,29 @@ export default function TopDock({
           data-tip-shortcut={isMacOS ? 'Meta+F' : 'Control+F'}
           onClick={() => useUiStore.getState().setGlobalSearchOpen(true)}>
           <Search size={iconSizes.control} />
-          <span>{t('Global search')}</span>
-        </TextButton>
+        </IconButton>
+        <div className="workspace-title-history" role="group" aria-label={t('Workspace navigation')}>
+          <IconButton
+            compact
+            data-subtle
+            data-testid="workspace-history-back"
+            aria-label={t('Back')}
+            data-tip={t('Back')}
+            disabled={!canGoBack}
+            onClick={goBackWorkspaceArea}>
+            <ArrowLeft size={iconSizes.control} />
+          </IconButton>
+          <IconButton
+            compact
+            data-subtle
+            data-testid="workspace-history-forward"
+            aria-label={t('Forward')}
+            data-tip={t('Forward')}
+            disabled={!canGoForward}
+            onClick={goForwardWorkspaceArea}>
+            <ArrowRight size={iconSizes.control} />
+          </IconButton>
+        </div>
         <DockNavigation side="right" />
         <WindowControls />
       </div>
