@@ -164,7 +164,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run tauri -- build --ci --target ${{ matrix.target }} --bundles ${{ fromJSON('{"x86_64-pc-windows-msvc":"nsis","x86_64-unknown-linux-gnu":"deb,appimage","aarch64-apple-darwin":"dmg","x86_64-apple-darwin":"dmg"}')[matrix.target] }} -- --locked
+        run: npm run tauri -- build --ci --target ${{ matrix.target }} --bundles ${{ fromJSON('{"x86_64-pc-windows-msvc":"nsis","x86_64-unknown-linux-gnu":"deb,appimage,rpm","aarch64-apple-darwin":"dmg","x86_64-apple-darwin":"dmg"}')[matrix.target] }} -- --locked
       - name: Save installers
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -172,6 +172,7 @@ jobs:
           path: |
             ${{ fromJSON('{"x86_64-pc-windows-msvc":"src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe","x86_64-unknown-linux-gnu":"src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb","aarch64-apple-darwin":"src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg","x86_64-apple-darwin":"src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg"}')[matrix.target] }}
             ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 'src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage' || '' }}
+            ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 'src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm' || '' }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
