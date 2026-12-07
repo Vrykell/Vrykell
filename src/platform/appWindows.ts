@@ -620,7 +620,7 @@ export function openAppWindow() {
   return new WebviewWindow(`app-${crypto.randomUUID()}`, { ...workspaceOptions(), url: window.location.pathname, center: true });
 }
 
-async function createDetachedWorkspace(label = `app-${crypto.randomUUID()}`) {
+async function createDetachedWorkspace(label = `app-${crypto.randomUUID()}`, alwaysOnTop = false) {
   const started = performance.now();
   const source = getCurrentWindow().label;
   if (!validWorkspaceLabel(source)) throw handoffError();
@@ -670,7 +670,7 @@ async function createDetachedWorkspace(label = `app-${crypto.randomUUID()}`) {
   );
   let child: WebviewWindow;
   try {
-    child = new WebviewWindow(label, { ...workspaceOptions(), url, center: true, visible: false, focus: false });
+    child = new WebviewWindow(label, { ...workspaceOptions(), url, center: true, visible: false, focus: false, alwaysOnTop });
   } catch (error) {
     stop();
     throw error;
@@ -780,7 +780,7 @@ export function discardWarmedWorkspace(onlyDuringDrag = false) {
 function warmDetachedWorkspace() {
   clearTimeout(discardWarmWindow);
   warmLabel ??= `app-${crypto.randomUUID()}`;
-  warmWindow ??= createDetachedWorkspace(warmLabel);
+  warmWindow ??= createDetachedWorkspace(warmLabel, true);
   const pending = warmWindow;
   void pending.catch(() => {
     if (warmWindow === pending) {
@@ -950,6 +950,7 @@ export async function moveToNewAppWindow(
     if (!(await child.isVisible())) throw handoffError();
     await commit(label);
     await emitTo(label, settledEvent(label), true);
+    if (pending) await child.setAlwaysOnTop(false).catch(() => {});
     await child.setIgnoreCursorEvents(false).catch(() => {});
     void child.setFocus().catch(() => {});
   } catch (error) {

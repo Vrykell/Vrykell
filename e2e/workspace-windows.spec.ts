@@ -148,33 +148,39 @@ test('a detached window keeps the grabbed tab under the pointer and can join a s
   const newTab = bar(child).locator('.folder-tab[data-active="true"]');
   await expect(newTab).toContainText('未命名 1');
   const aligned = (await newTab.boundingBox())!;
-  const placement = await page.evaluate(() => {
-    const { __WINDOW_OPS__: ops } = window as unknown as {
-      __WINDOW_OPS__: { command: string; value?: { Physical?: { x: number; y: number } } }[];
-    };
-    return ops.filter((row) => row.command === 'plugin:window|set_position').at(-1)?.value?.Physical;
-  });
-  const expectedPointer = { x: x + 100, y: 225 };
-  const actualPointer = { x: placement!.x + aligned.x + aligned.width * grip.ratio, y: placement!.y + aligned.y + grip.offsetY };
-  const coordinates = JSON.stringify({ actualPointer, expectedPointer });
-  expect(Math.abs(actualPointer.x - expectedPointer.x), coordinates).toBeLessThan(2);
-  expect(Math.abs(actualPointer.y - expectedPointer.y), coordinates).toBeLessThan(2);
+  const expectGrabAt = async ({ x, y }: { x: number; y: number }) => {
+    await expect
+      .poll(async () => {
+        const placement = await page.evaluate(() => {
+          const { __WINDOW_OPS__: ops } = window as unknown as {
+            __WINDOW_OPS__: { command: string; value?: { Physical?: { x: number; y: number } } }[];
+          };
+          return ops.filter((row) => row.command === 'plugin:window|set_position').at(-1)?.value?.Physical;
+        });
+        if (!placement) return Infinity;
+        return Math.hypot(placement.x + aligned.x + aligned.width * grip.ratio - x, placement.y + aligned.y + grip.offsetY - y);
+      })
+      .toBeLessThan(2);
+  };
+  await expectGrabAt({ x: x + 100, y: 225 });
   await page.waitForFunction(() => '__WORKSPACE_DRAG__' in window);
-  await page.evaluate(
-    (point) => {
-      (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample(point);
-    },
-    { x: x + 100, y: 225, over: '' },
-  );
+  const outsideSource = { x: 1460, y: 500, over: '' };
+  await page.evaluate((point) => {
+    window.dispatchEvent(new FocusEvent('blur'));
+    (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample(point);
+  }, outsideSource);
+  await expectGrabAt(outsideSource);
   // A renderer move inside the source window must not override the native pointer.
   await page.mouse.move(x, 70);
+  const dropPoint = { x: 1520, y: 610, over: '' };
+  await page.evaluate((point) => {
+    (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample(point);
+  }, dropPoint);
+  await expectGrabAt(dropPoint);
   expect(child.isClosed()).toBe(false);
-  await page.evaluate(
-    (point) => {
-      (window as unknown as { __WORKSPACE_DRAG__: { release: (point: unknown) => void } }).__WORKSPACE_DRAG__.release(point);
-    },
-    { x: x + 100, y: 225, over: '' },
-  );
+  await page.evaluate((point) => {
+    (window as unknown as { __WORKSPACE_DRAG__: { release: (point: unknown) => void } }).__WORKSPACE_DRAG__.release(point);
+  }, dropPoint);
   await page.mouse.up();
   await expect(editor(child).locator('.view-lines')).toContainText('Unsaved content follows the tab.');
   await expect(bar(child).getByRole('tab', { name: /未命名 1/ })).toHaveAttribute('aria-selected', 'true');

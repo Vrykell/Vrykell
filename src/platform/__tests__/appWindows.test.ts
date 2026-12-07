@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const { create, onCreated, listen, emitTo, show, hide, destroy, focus, ignoreCursor, isVisible } = vi.hoisted(() => ({
+const { create, onCreated, listen, emitTo, show, hide, destroy, focus, ignoreCursor, setAlwaysOnTop, isVisible } = vi.hoisted(() => ({
   create: vi.fn(),
   onCreated: vi.fn(),
   listen: vi.fn(),
@@ -10,6 +10,7 @@ const { create, onCreated, listen, emitTo, show, hide, destroy, focus, ignoreCur
   destroy: vi.fn(),
   focus: vi.fn(),
   ignoreCursor: vi.fn(),
+  setAlwaysOnTop: vi.fn(),
   isVisible: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -27,6 +28,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
     destroy = destroy;
     setFocus = focus;
     setIgnoreCursorEvents = ignoreCursor;
+    setAlwaysOnTop = setAlwaysOnTop;
     isVisible = isVisible;
   },
 }));
@@ -47,6 +49,7 @@ beforeEach(() => {
   destroy.mockResolvedValue(undefined);
   focus.mockResolvedValue(undefined);
   ignoreCursor.mockResolvedValue(undefined);
+  setAlwaysOnTop.mockResolvedValue(undefined);
   isVisible.mockResolvedValue(true);
 });
 
@@ -81,6 +84,7 @@ it('keeps the handoff off the URL and shows the window after its contents are re
   await move;
   expect(show).toHaveBeenCalledBefore(commit);
   expect(commit).toHaveBeenCalledOnce();
+  expect(setAlwaysOnTop).not.toHaveBeenCalled();
 });
 
 it('focuses the receiving window after its selection is applied', async () => {
@@ -105,20 +109,23 @@ it('shows staged contents during the gesture and commits the same window on rele
   const contents = { draft: 'Unsaved draft' };
   showDetachedWorkspaceAt(point, undefined, Promise.resolve(contents));
   await vi.waitFor(() => expect(ignoreCursor).toHaveBeenCalledWith(true));
-  expect(ignoreCursor).toHaveBeenCalledWith(true);
   const [label] = create.mock.calls[0]!;
+  expect(create).toHaveBeenCalledWith(label, expect.objectContaining({ alwaysOnTop: true, focus: false }));
   const receive = listen.mock.calls[0]![1];
   receive({ payload: 'request' });
   await vi.waitFor(() => expect(emitTo).toHaveBeenCalledWith(label, `workspace-payload:${label}`, contents));
   expect(show).not.toHaveBeenCalled();
   receive({ payload: 'ready' });
   await vi.waitFor(() => expect(show).toHaveBeenCalledOnce());
+  expect(setAlwaysOnTop).not.toHaveBeenCalled();
   const commit = vi.fn();
   const move = moveToNewAppWindow(contents, commit, point);
   await vi.waitFor(() => expect(emitTo).toHaveBeenCalledWith(label, `workspace-payload:${label}`, contents));
   await move;
   expect(create).toHaveBeenCalledOnce();
   expect(show).toHaveBeenCalledOnce();
+  expect(setAlwaysOnTop).toHaveBeenCalledExactlyOnceWith(false);
+  expect(setAlwaysOnTop).toHaveBeenCalledBefore(focus);
   expect(ignoreCursor).toHaveBeenLastCalledWith(false);
   expect(commit).toHaveBeenCalledWith(label);
 });
