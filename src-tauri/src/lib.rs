@@ -209,6 +209,7 @@ pub fn run() {
             agent::permissions::tool_policy_clear_session_grants,
             terminal::pty::pty_spawn,
             terminal::pty::pty_move_to_window,
+            terminal::pty::pty_prepare_window_move,
             terminal::completion::shell_complete,
             terminal::completion::warm_shell_completion,
             terminal::pty::pty_close_all,

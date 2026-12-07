@@ -26,10 +26,14 @@ import {
   ptyWrite,
   ptyResize,
   ptyClose,
+  ptyInputEpoch,
+  preparePtyWindowMove,
   onPtyOutput,
   onPtyExit,
   onPtyMoved,
   rememberPtyInputEpoch,
+  type PtyMovedSession,
+  type PtyOutputBatch,
   type PtySpawnOptions,
 } from '@platform/pty';
 import { registerTerminal, unregisterTerminal, useTerminalStore } from '@features/terminal';
@@ -46,7 +50,7 @@ import * as sessionManager from '@features/workspace/services/sessionManager';
 import { agentControl } from '@features/agent/services/agentControl';
 import { defaultOpenModeForShell } from '@features/agent/stores/agentSettings';
 import { t } from '@i18n';
-import { SessionController } from '@features/terminal/services/pipeline/sessionController';
+import { SessionController, type Scene } from '@features/terminal/services/pipeline/sessionController';
 import { blockTerminalFor, recoverTerminalSurfaces } from '@features/terminal/services/terminalRepaint';
 import {
   captureTerminalPaste,
@@ -72,6 +76,7 @@ import { terminalTypographyChanged, useTypographyStore } from '@config/typograph
 import { isLayoutResizeDragActive, onLayoutResizeDragEnd } from '@ui/layout/layoutResizeDrag';
 import { incomingTerminalHandoff, registerTerminalHandoff } from '../services/windowHandoff';
 import { useInputStore } from '../stores/input';
+import { drainWindowBuffers, loadWindowBufferSerializer, restoreWindowBuffer } from '../model/windowScreen';
 
 /** Live session references shared across development reloads. */
 interface SessionRegistry {
@@ -315,7 +320,9 @@ export function useTerminalSession(
     const startupAbort = new AbortController();
     // Buffer initial output (the shell prompt) until spawn returns a session id, then replay it
     // instead of dropping it.
-    let preSession: { id: string; events: DispatchEvent[] }[] = [];
+    let preSession: PtyOutputBatch[] = [];
+    let stagedExit: { id: string; code: number | null } | undefined;
+    let outputSequence = 0;
     const pendingUnlisteners: Promise<UnlistenFn>[] = [];
     let focusTimer: ReturnType<typeof setTimeout> | null = null;
     const close = async () => {
@@ -383,9 +390,13 @@ export function useTerminalSession(
     // Disabled integration and unsupported local shells use classic rendering. Otherwise the
     // saved opening mode wins, with classic rendering as the remote restoration default.
     const adoption = incomingTerminalHandoff(paneId);
+    const adoptedScreen = adoption?.screen;
+    let restoringScreen = !!adoptedScreen;
     const integrationDisabled = spec?.kind === 'ssh' && spec.ssh?.shellIntegration === false;
     const openMode = adoption
-      ? 'block'
+      ? adoptedScreen?.blockMode === false
+        ? 'classic'
+        : 'block'
       : integrationDisabled || (spec?.kind === 'local' && spec.shellType === 'cmd')
         ? 'classic'
         : (spec?.openMode ?? (spec?.kind === 'ssh' ? 'classic' : defaultOpenModeForShell(spec?.shellType)));
@@ -397,7 +408,7 @@ export function useTerminalSession(
     // from closing an eager block.
     const deferBlockUntilPreexec = blockEnabled;
     // Remote authentication must remain interactive until shell integration announces its prompt.
-    const initialScene: 'classic' | 'blockList' = adoption || (blockEnabled && spec?.kind !== 'ssh') ? 'blockList' : 'classic';
+    const initialScene: Scene = adoptedScreen?.scene ?? (adoption || (blockEnabled && spec?.kind !== 'ssh') ? 'blockList' : 'classic');
     if (isTerminalDebugEnabled()) {
       // A duplicate mount for the same pane means the pane was torn down and
       // rebuilt (SSH would then re-authenticate from scratch); correlate it with
@@ -406,7 +417,7 @@ export function useTerminalSession(
     }
 
     // The local scene mirror determines whether the PTY uses full or block-list width.
-    let currentScene: 'classic' | 'blockList' | 'altScreen' = initialScene;
+    let currentScene: Scene = initialScene;
     const writeMain = (data: string) => {
       const queuedAt = performance.now();
       term.write(data, () => {
@@ -566,7 +577,7 @@ export function useTerminalSession(
       term.reset();
       useTerminalStore.getState().setKeyboardTarget('input');
     } else {
-      useTerminalStore.getState().setScene(paneId, 'classic');
+      useTerminalStore.getState().setScene(paneId, initialScene);
       useTerminalStore.getState().setKeyboardTarget('terminal');
       focusTimer = setTimeout(() => {
         if (!(spec?.kind === 'ssh' && blockEnabled && connectionOutputRef.current)) term.focus();
@@ -596,21 +607,70 @@ export function useTerminalSession(
     let firstOutput = true;
     let readinessWait: 'prompt-marker' | 'plain-shell' | 'idle-fallback' = 'idle-fallback';
     let readinessDueAt = 0;
+    let captureQueue: PtyOutputBatch[] | undefined;
+    const readHandoff = () => {
+      if (!sessionId || disposed || stopped || !startupComplete || (spec?.kind === 'ssh' && !promptReady && blockEnabled)) return null;
+      const terminal = useTerminalStore.getState();
+      const blocks = useBlockStore.getState().byTab[paneId] ?? [];
+      if (terminal.pendingCommands[paneId]?.length || blocks.some((block) => block.snapshotPending)) return null;
+      if (currentScene === 'blockList' && !controller.atMovablePrompt && !controller.executingTerm) return null;
+      return {
+        paneId,
+        sessionId,
+        blocks: blocks.filter((block) => block.status === 'done' || block.status === 'interrupted'),
+        cwd: useSessionStore.getState().terminalCwds[paneId] ?? spec?.cwd,
+        shell: terminal.shellTypes[paneId],
+        draft: useInputStore.getState().byPane[paneId],
+      };
+    };
+    const flushCapture = () => {
+      const buffered = captureQueue;
+      captureQueue = undefined;
+      for (const batch of buffered ?? []) consumeOutput(batch.events, batch.sequence);
+    };
     const unregisterHandoff = registerTerminalHandoff(paneId, {
-      read: () => {
-        if (!sessionId || disposed || stopped || !startupComplete || !promptReady || !controller.atMovablePrompt) return null;
-        const terminal = useTerminalStore.getState();
-        const blocks = useBlockStore.getState().byTab[paneId] ?? [];
-        if (terminal.manualFullscreen[paneId] || terminal.pendingCommands[paneId]?.length || blocks.some((block) => block.snapshotPending))
-          return null;
-        return {
-          paneId,
-          sessionId,
-          blocks: blocks.filter((block) => block.status === 'done' || block.status === 'interrupted'),
-          cwd: useSessionStore.getState().terminalCwds[paneId] ?? spec?.cwd,
-          shell: terminal.shellTypes[paneId],
-          draft: useInputStore.getState().byPane[paneId],
-        };
+      read: readHandoff,
+      capture: async () => {
+        const original = readHandoff();
+        if (!original || captureQueue) return null;
+        const id = original.sessionId;
+        if (controller.atMovablePrompt && !controller.executingTerm) return { ...original, inputEpoch: await ptyInputEpoch(id) };
+        const [checkpoint, serialize] = await Promise.all([preparePtyWindowMove(id), loadWindowBufferSerializer()]);
+        const deadline = performance.now() + 750;
+        while (outputSequence < checkpoint && sessionId === id && !disposed && !stopped && performance.now() < deadline)
+          await new Promise<void>((resolve) => setTimeout(resolve, 10));
+        if (outputSequence < checkpoint || captureQueue || readHandoff()?.sessionId !== id) return null;
+        const inputEpoch = await ptyInputEpoch(id);
+        const settled = readHandoff();
+        if (captureQueue || settled?.sessionId !== id) return null;
+        if (controller.atMovablePrompt) return { ...settled, inputEpoch };
+        const pending: PtyOutputBatch[] = [];
+        captureQueue = pending;
+        const applied = outputSequence;
+        try {
+          const live = controller.executingTerm?.term;
+          const main = currentScene === 'blockList' ? undefined : term;
+          const drained = await drainWindowBuffers([main, live]);
+          const snapshot = readHandoff();
+          if (!drained || captureQueue !== pending || snapshot?.sessionId !== id) return null;
+          const active = (useBlockStore.getState().byTab[paneId] ?? []).find((block) => block.status === 'executing');
+          const running = active && controller.runningWindowBlock(active);
+          if (!!live !== !!running) return null;
+          return {
+            ...snapshot,
+            inputEpoch,
+            outputSequence: applied,
+            screen: {
+              ...controller.windowState,
+              promptReady,
+              fullscreen: !!useTerminalStore.getState().manualFullscreen[paneId],
+              main: main && serialize(main),
+              running: live && running ? { ...running, buffer: serialize(live) } : undefined,
+            },
+          };
+        } finally {
+          if (captureQueue === pending) flushCapture();
+        }
       },
       release: (id) => {
         if (sessionId !== id) return;
@@ -705,11 +765,24 @@ export function useTerminalSession(
     };
 
     // Register output before spawning to retain startup markers.
+    const consumeOutput = (events: DispatchEvent[], sequence?: number) => {
+      if (sequence !== undefined) {
+        if (sequence <= outputSequence) return;
+        outputSequence = sequence;
+      }
+      controller.ioLog.received(events);
+      handleOutput(events);
+    };
+    let moved: PtyMovedSession | undefined;
     const transferred = adoption
       ? new Promise<void>((resolve) => {
           pendingUnlisteners.push(
-            onPtyMoved((ids) => {
-              if (ids.includes(adoption.sessionId)) resolve();
+            onPtyMoved((sessions) => {
+              const match = sessions.find((session) => session.id === adoption.sessionId);
+              if (match) {
+                moved = match;
+                resolve();
+              }
             }),
           );
           startupAbort.signal.addEventListener('abort', () => resolve(), { once: true });
@@ -717,7 +790,7 @@ export function useTerminalSession(
       : null;
 
     pendingUnlisteners.push(
-      onPtyOutput((id, events) => {
+      onPtyOutput((id, events, sequence) => {
         if (disposed || stopped) return;
         // Sessions from a previous page can still exist in the backend: drop their
         // output before building any string so a stale TUI cannot cost this pane work.
@@ -736,40 +809,46 @@ export function useTerminalSession(
         }
         if (sessionId === null) {
           // No session id yet: buffer the batch and replay it once spawn completes.
-          if (preSession.length < PRE_SESSION_MAX_BATCHES) preSession.push({ id, events });
+          if (preSession.length < PRE_SESSION_MAX_BATCHES) preSession.push({ id, events, sequence });
           return;
         }
-        controller.ioLog.received(events);
-        handleOutput(events);
+        if (captureQueue) {
+          if (captureQueue.length < PRE_SESSION_MAX_BATCHES) {
+            captureQueue.push({ id, events, sequence });
+            return;
+          }
+          flushCapture();
+        }
+        consumeOutput(events, sequence);
       }),
     );
 
-    pendingUnlisteners.push(
-      onPtyExit((id, code) => {
-        if (disposed || stopped) return;
-        if (isTerminalDebugEnabled()) terminalDebug('pty-exit', { id, sessionId, code });
-        if (id === sessionId) {
-          // The PTY is gone: input still queued would only fail chunk by chunk, and a
-          // block that was executing can never complete its shell integration now.
-          cancelTerminalInput(id);
-          controller.interruptActive();
-          sessionId = null;
-          stopped = true;
-          useTerminalStore.getState().clearSession(paneId, id);
-          setStatus('closed');
-          writeMain(`\r\n\x1b[31m${t('terminal.processExited')}\x1b[0m\r\n`);
-          if (spec?.kind === 'ssh')
-            setSshLog((entries) =>
-              appendLogEntry(entries, {
-                time: Date.now(),
-                text: code == null ? t('Connection ended') : t('Connection ended (exit code {{code}})', { code }),
-              }),
-            );
-          if (code !== 255 && code !== null) setRetry((previous) => ({ ...previous, phase: 'idle', seconds: 0 }));
-          scheduleAutoReconnect(code);
-        }
-      }),
-    );
+    const handleExit = (id: string, code: number | null) => {
+      if (disposed || stopped) return;
+      if (isTerminalDebugEnabled()) terminalDebug('pty-exit', { id, sessionId, code });
+      if (id === adoption?.sessionId && sessionId === null) stagedExit = { id, code };
+      else if (id === sessionId) {
+        // The PTY is gone: input still queued would only fail chunk by chunk, and a
+        // block that was executing can never complete its shell integration now.
+        cancelTerminalInput(id);
+        controller.interruptActive();
+        sessionId = null;
+        stopped = true;
+        useTerminalStore.getState().clearSession(paneId, id);
+        setStatus('closed');
+        writeMain(`\r\n\x1b[31m${t('terminal.processExited')}\x1b[0m\r\n`);
+        if (spec?.kind === 'ssh')
+          setSshLog((entries) =>
+            appendLogEntry(entries, {
+              time: Date.now(),
+              text: code == null ? t('Connection ended') : t('Connection ended (exit code {{code}})', { code }),
+            }),
+          );
+        if (code !== 255 && code !== null) setRetry((previous) => ({ ...previous, phase: 'idle', seconds: 0 }));
+        scheduleAutoReconnect(code);
+      }
+    };
+    pendingUnlisteners.push(onPtyExit(handleExit));
 
     // PTY startup.
 
@@ -810,10 +889,24 @@ export function useTerminalSession(
     const startSession = async () => {
       if (adoption) {
         await Promise.all(pendingUnlisteners);
+        if (adoptedScreen) {
+          await Promise.all([
+            controller.restoreWindowState(adoptedScreen, adoption.cwd),
+            adoptedScreen.main && restoreWindowBuffer(term, adoptedScreen.main),
+          ]);
+          if (adoptedScreen.fullscreen) useTerminalStore.getState().setManualFullscreen(paneId, true);
+        }
         if (disposed || stopped) throw new Error('Terminal window adoption was interrupted');
         adoption.ready();
         await transferred;
         if (disposed || stopped) throw new Error('Terminal window adoption was interrupted');
+        outputSequence = adoption.outputSequence ?? 0;
+        if (moved?.output.length) {
+          // The source already answered any queries in this suffix. Keep the destination
+          // unbound while parsing it so its emulator cannot send those replies again.
+          for (const batch of moved.output) consumeOutput(batch.events, batch.sequence);
+          await drainWindowBuffers([term, controller.executingTerm?.term]);
+        }
         return adoption.sessionId;
       }
       if (spec?.kind === 'local' && spawnOpts) {
@@ -868,21 +961,26 @@ export function useTerminalSession(
           useTerminalStore.setState((state) => ({ shellTypes: { ...state.shellTypes, [paneId]: shell } }));
         }
         if (adoption) {
-          rememberPtyInputEpoch(id, adoption.inputEpoch);
-          controller.resumeAtPrompt(adoption.cwd);
-          promptReady = true;
-          automaticForwardingStarted = true;
-          if (spec?.kind === 'ssh') setSshAuthenticated(true);
-          markInputReady(true);
+          rememberPtyInputEpoch(id, moved?.inputEpoch ?? adoption.inputEpoch);
+          if (!adoptedScreen) controller.resumeAtPrompt(adoption.cwd);
+          promptReady = adoptedScreen?.promptReady ?? true;
+          automaticForwardingStarted = promptReady;
+          if (spec?.kind === 'ssh' && promptReady) setSshAuthenticated(true);
+          markInputReady(promptReady);
         }
         if (isTerminalDebugEnabled()) terminalDebug('pty-spawn-ready', { paneId, id });
         // Replay initial output buffered before spawn returned (the shell prompt).
         for (const ev of preSession) {
           if (ev.id === sessionId) {
-            handleOutput(ev.events);
+            consumeOutput(ev.events, ev.sequence);
           }
         }
         preSession = [];
+        restoringScreen = false;
+        if (stagedExit) {
+          handleExit(stagedExit.id, stagedExit.code);
+          return;
+        }
         onReadyRef.current(id);
         setStatus('ready');
         if (
@@ -896,13 +994,16 @@ export function useTerminalSession(
           term.focus();
         }
         // Re-fit to the real layout once the PTY is ready.
-        requestAnimationFrame(() => {
-          if (disposed || el.offsetWidth === 0 || el.offsetHeight === 0) return;
-          fitTerminal(term, fit);
-          useTerminalStore.getState().setDims(paneId, term.cols, term.rows);
-          resizeQueue.request(term.cols, term.rows);
-          controller.resize(term.cols, term.rows);
-        });
+        if (adoptedScreen) applyWidth();
+        else {
+          requestAnimationFrame(() => {
+            if (disposed || el.offsetWidth === 0 || el.offsetHeight === 0) return;
+            fitTerminal(term, fit);
+            useTerminalStore.getState().setDims(paneId, term.cols, term.rows);
+            resizeQueue.request(term.cols, term.rows);
+            controller.resize(term.cols, term.rows);
+          });
+        }
       })
       .catch((e) => {
         traceStartup('startup-rejected', { cancelled: disposed || stopped, errorType: e instanceof Error ? e.name : typeof e });
@@ -1108,7 +1209,7 @@ export function useTerminalSession(
       resizeQueue.request(cols, rows);
     };
     const applyWidth = () => {
-      if (widthRaf) return;
+      if (restoringScreen || widthRaf) return;
       widthRaf = requestAnimationFrame(() => {
         widthRaf = 0;
         // A hidden background tab has zero width; never squeeze the PTY to two columns.

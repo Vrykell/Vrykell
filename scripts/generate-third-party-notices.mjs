@@ -17,6 +17,11 @@ const overrides = {
   '@crabnebula/tauri-plugin-drag': ['drag-MIT.txt', 'MIT', 'https://github.com/crabnebula-dev/drag-rs/blob/v2/LICENSE_MIT'],
   'remark-math': ['remark-math-MIT.txt', 'MIT', 'https://github.com/remarkjs/remark-math/blob/main/license'],
   'rehype-katex': ['remark-math-MIT.txt', 'MIT', 'https://github.com/remarkjs/remark-math/blob/main/license'],
+  '@xterm/addon-serialize': [
+    'terminal-serialization-MIT.txt',
+    'MIT',
+    'https://github.com/xtermjs/xterm.js/blob/991857a1b1cacf06f9531ba74a6e927a7a6398bb/LICENSE',
+  ],
 };
 
 function legalFiles(directory) {

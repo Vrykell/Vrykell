@@ -3,6 +3,7 @@ pub mod pty;
 pub mod completion;
 mod output_batch;
 mod io_window;
+mod window_output;
 pub mod scan;
 pub mod shell_integration;
 pub mod shells;

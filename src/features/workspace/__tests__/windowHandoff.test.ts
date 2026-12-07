@@ -37,6 +37,24 @@ describe('terminal handoff data', () => {
   it('rejects a terminal that does not match an existing layout leaf', () => {
     expect(parseWindowHandoff({ ...payload, terminals: [{ ...terminal, paneId: 'pane-b' }] })).toBeNull();
   });
+
+  it('requires an output sequence and valid dimensions for a live screen', () => {
+    const screen = {
+      scene: 'altScreen',
+      preAltScene: 'blockList',
+      blockMode: true,
+      promptReady: true,
+      fullscreen: false,
+      programTitle: 'Interactive command',
+      main: { cols: 80, rows: 24, contents: 'Screen state', nativeInput: false },
+    };
+    const live = { ...terminal, screen, outputSequence: 12 };
+    expect(parseWindowHandoff({ ...payload, terminals: [live] })).toMatchObject({ terminals: [live] });
+    expect(parseWindowHandoff({ ...payload, terminals: [{ ...terminal, screen }] })).toBeNull();
+    expect(
+      parseWindowHandoff({ ...payload, terminals: [{ ...live, screen: { ...screen, main: { ...screen.main, cols: 0 } } }] }),
+    ).toBeNull();
+  });
 });
 
 describe('group handoff data', () => {
