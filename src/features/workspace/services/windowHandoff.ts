@@ -177,10 +177,7 @@ const clearTabGesture = (active: TabGesture) => {
 };
 
 function reopenSourceStrip(active: TabGesture, point: DesktopPoint, grabRatio?: number) {
-  if (active.detaching) {
-    discardWarmedWorkspace(true);
-    active.prepared = undefined;
-  }
+  if (active.detaching) concealDetachedWorkspacePreview();
   active.detaching = false;
   document.documentElement.removeAttribute('data-workspace-drag-outside');
   if (!active.captureLost) return;
@@ -293,8 +290,8 @@ export const trackDetachedWorkspaceTab: TrackWindowTabDrag = (id, event) => {
   if (tabGesture.tracking.observedNative()) return;
   const startingDetach = event.detaching && !tabGesture.detaching;
   if (!event.detaching && tabGesture.detaching) {
-    discardWarmedWorkspace(true);
-    tabGesture.prepared = undefined;
+    concealDetachedWorkspacePreview();
+    document.documentElement.removeAttribute('data-workspace-drag-outside');
   }
   tabGesture.detaching = event.detaching;
   if (tabGesture.toDesktop) {

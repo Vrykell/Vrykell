@@ -57,6 +57,7 @@ export const canOpenWorkspaceWindow = () => typeof window !== 'undefined' && '__
 const WORKSPACE_SOURCE_PARAM = 'workspaceFrom';
 const HANDOFF_TIMEOUT_MS = 20_000;
 const DETACHED_WINDOW_WAIT_MS = 40_000;
+const WORKSPACE_STANDBY_MS = 5 * 60_000;
 
 export function detachedWorkspaceRoute() {
   const source = new URLSearchParams(window.location.search).get(WORKSPACE_SOURCE_PARAM);
@@ -740,6 +741,7 @@ async function createDetachedWorkspace(label = `app-${crypto.randomUUID()}`, alw
 let warmWindow: ReturnType<typeof createDetachedWorkspace> | undefined;
 let warmLabel: string | undefined;
 let discardWarmWindow: ReturnType<typeof setTimeout> | undefined;
+let renewStandby: (() => void) | undefined;
 interface DetachedPreview {
   point: DesktopPoint;
   placedAt?: DesktopPoint;
@@ -777,7 +779,7 @@ export function discardWarmedWorkspace(onlyDuringDrag = false) {
 }
 
 /** Boot the hidden surface in parallel with the remainder of the pointer gesture. */
-function warmDetachedWorkspace() {
+function warmDetachedWorkspace(forPreview = false) {
   clearTimeout(discardWarmWindow);
   warmLabel ??= `app-${crypto.randomUUID()}`;
   warmWindow ??= createDetachedWorkspace(warmLabel, true);
@@ -788,15 +790,35 @@ function warmDetachedWorkspace() {
       warmLabel = undefined;
     }
   });
-  discardWarmWindow = setTimeout(discardWarmedWorkspace, DETACHED_WINDOW_WAIT_MS);
+  discardWarmWindow = setTimeout(
+    () => {
+      void discardWarmedWorkspace()?.then(() => renewStandby?.());
+    },
+    forPreview ? DETACHED_WINDOW_WAIT_MS : WORKSPACE_STANDBY_MS,
+  );
 }
 
 export function prewarmDetachedWorkspace() {
   if (canOpenWorkspaceWindow() && !warmWindow) warmDetachedWorkspace();
 }
 
+/** Keep one standby ready while an eligible tab strip is in use. */
+export function maintainDetachedWorkspaceStandby() {
+  const warm = () => {
+    if (document.visibilityState === 'visible' && document.hasFocus()) prewarmDetachedWorkspace();
+  };
+  renewStandby = warm;
+  const timer = setTimeout(warm, 450);
+  window.addEventListener('focus', warm);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener('focus', warm);
+    if (renewStandby === warm) renewStandby = undefined;
+  };
+}
+
 export function showDetachedWorkspaceAt(point: DesktopPoint, grip?: TabDragGrip, payload?: Promise<unknown>) {
-  if (!previewWindow) warmDetachedWorkspace();
+  if (!previewWindow) warmDetachedWorkspace(true);
   const surface = (previewWindow ??= { point, grip, payload, started: performance.now(), shown: false, visible: true });
   surface.point = point;
   surface.visible = true;
@@ -986,9 +1008,11 @@ export async function receiveWorkspaceHandoff(
     void failed.catch(() => {});
     stop = await listen<unknown>(handoffPayload(label), (event) => resolvePayload(event.payload), { target: label });
     stopSettled = await listen<boolean>(settledEvent(label), (event) => settle(event.payload === true), { target: label });
-    timeout = setTimeout(() => settle(false), DETACHED_WINDOW_WAIT_MS + HANDOFF_TIMEOUT_MS);
+    timeout = setTimeout(() => settle(false), WORKSPACE_STANDBY_MS + HANDOFF_TIMEOUT_MS);
     await emitTo(source, handoffEvent(label), 'request' satisfies HandoffStatus);
     const contents = await Promise.race([payload, failed]);
+    clearTimeout(timeout);
+    timeout = setTimeout(() => settle(false), DETACHED_WINDOW_WAIT_MS + HANDOFF_TIMEOUT_MS);
     useWorkspaceWindowStaging.setState({ staged: true });
     transaction = prepare(contents);
     transaction.present?.();

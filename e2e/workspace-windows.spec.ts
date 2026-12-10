@@ -269,7 +269,7 @@ test('a detached window keeps the grabbed tab under the pointer and can join a s
 });
 
 for (const returnWhileHeld of [true, false]) {
-  test(`returning to the source strip ${returnWhileHeld ? 'while held' : 'on release'} discards the temporary window`, async ({
+  test(`returning to the source strip ${returnWhileHeld ? 'while held' : 'on release'} restores the source tab`, async ({
     page,
     context,
   }) => {
@@ -300,8 +300,18 @@ for (const returnWhileHeld of [true, false]) {
       );
     if (returnWhileHeld) {
       await move('sample');
-      await closed;
+      await expect.poll(async () => (await ops()).filter((row) => row.command === 'plugin:window|hide').length).toBe(1);
       await expect(page.locator('[data-reorder-preview="item"]')).toContainText('未命名 1');
+      await page.evaluate(() => {
+        (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample({
+          x: 1460,
+          y: 500,
+          over: '',
+        });
+      });
+      await expect.poll(async () => (await ops()).filter((row) => row.command === 'plugin:window|show').length).toBe(2);
+      expect(provisional.isClosed()).toBe(false);
+      await expect(editor(provisional).locator('.view-lines')).toContainText('Unsaved content follows the tab.');
     }
     await move('release');
     await page.mouse.up();

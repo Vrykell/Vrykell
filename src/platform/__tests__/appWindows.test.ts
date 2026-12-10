@@ -180,6 +180,30 @@ it('resumes the same detached preview after a visit to another window', async ()
   await discardWarmedWorkspace();
 });
 
+it('keeps a focused strip ready beyond the lifetime of a drag preview', async () => {
+  vi.stubGlobal('__TAURI_INTERNALS__', {});
+  const { maintainDetachedWorkspaceStandby, discardWarmedWorkspace } = await import('../appWindows');
+  const focusState = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  vi.useFakeTimers();
+  const stop = maintainDetachedWorkspaceStandby();
+  try {
+    await vi.advanceTimersByTimeAsync(450);
+    expect(create).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(destroy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(240_000);
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+    await discardWarmedWorkspace();
+    vi.useRealTimers();
+    focusState.mockRestore();
+    visibility.mockRestore();
+  }
+});
+
 it('prepares the existing-window listeners while a held tab snapshot is still pending', async () => {
   vi.stubGlobal('__TAURI_INTERNALS__', {});
   const { focusWorkspaceWindow, moveToExistingAppWindow } = await import('../appWindows');
