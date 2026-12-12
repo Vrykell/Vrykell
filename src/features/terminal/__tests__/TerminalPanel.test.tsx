@@ -30,6 +30,7 @@ vi.mock('../hooks/useTerminalSession', () => ({
     retry: sessionView.retry,
     status: sessionView.status,
     frame: sessionView.frame,
+    classicMenu: {},
   }),
 }));
 vi.mock('@platform/pty', () => ({ ptyWrite: vi.fn().mockResolvedValue(undefined) }));

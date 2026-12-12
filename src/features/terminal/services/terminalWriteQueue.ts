@@ -61,7 +61,7 @@ const queues = new Map<string, SessionQueue>();
  * session stay in order, and an interrupt drops the part that has not been sent yet. The returned
  * promise settles once this payload is written, or as soon as it was dropped on purpose.
  */
-export function writeTerminalInput(sessionId: string, data: string, signal?: AbortSignal): Promise<void> {
+export function writeTerminalInput(sessionId: string, data: string, signal?: AbortSignal, guard?: TerminalInputGuard): Promise<void> {
   if (signal?.aborted) return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
   if (!data) return Promise.resolve();
   // An interrupt leads the queue: the text typed after it must not wait for the rest of a paste.
@@ -84,7 +84,7 @@ export function writeTerminalInput(sessionId: string, data: string, signal?: Abo
       offset: 0,
       resolve: () => finish(resolve),
       reject: (error) => finish(() => reject(error)),
-      guard: scope?.guard,
+      guard: guard ?? scope?.guard,
       signal,
     };
     signal?.addEventListener('abort', abort, { once: true });

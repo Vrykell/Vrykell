@@ -246,6 +246,10 @@ export class SessionController {
           dataChars += ev.text.length;
         } else {
           payload += ev.raw;
+          if (ev.kind === 'osc' && ev.code === '7') {
+            const cwd = workingDirectoryFromUri(ev.payload);
+            if (cwd !== undefined) this.sinks.onCwd(cwd);
+          }
         }
       }
       if (payload) {
