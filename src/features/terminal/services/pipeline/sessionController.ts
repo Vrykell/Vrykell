@@ -21,6 +21,7 @@ import { getTerminalFontSize, measureTerminalDomCellWidth } from '@features/term
 import { registerBlockTerminal, unregisterBlockTerminal } from '@features/terminal/services/terminalRepaint';
 import { decodePowerShellSubmission } from '../../model/commandSubmission';
 import { getCellMetrics } from '@utils/termMetrics';
+import { restoreWindowBuffer, type RunningWindowBlock, type WindowTerminalScreen } from '../../model/windowScreen';
 
 export type Scene = 'classic' | 'blockList' | 'altScreen';
 
@@ -164,6 +165,48 @@ export class SessionController {
 
   get atMovablePrompt(): boolean {
     return this._scene === 'blockList' && this.activeBlock?.status === 'pending' && !this.pendingUiCommand && !this.pendingShellCommand;
+  }
+
+  get windowState() {
+    return {
+      scene: this._scene,
+      preAltScene: this.preAltScene === 'altScreen' ? ('blockList' as const) : this.preAltScene,
+      blockMode: this.blockEnabled,
+      programTitle: this.programTitle,
+    };
+  }
+
+  runningWindowBlock(block: TermBlock): Omit<RunningWindowBlock, 'buffer'> | undefined {
+    const running = this.activeBlock;
+    if (block.status !== 'executing' || running?.id !== block.id || running.status !== 'executing') return;
+    return {
+      block: { ...block, status: 'executing', outputRaw: running.outputRaw, linesTruncated: running.linesTruncated },
+      commandEcho: running._pendingCommandEcho,
+      echoPrefixConsumed: running._commandEchoPrefixConsumed,
+      consumeEchoTerminator: running._consumeCommandEchoTerminator,
+      commandFromUi: running._commandFromUi,
+    };
+  }
+
+  async restoreWindowState(screen: WindowTerminalScreen, cwd: string | undefined): Promise<void> {
+    this.lastCwd = cwd;
+    this.preAltScene = screen.preAltScene;
+    this.setProgramTitle(screen.programTitle);
+    const running = screen.running;
+    if (!running) {
+      if (screen.scene === 'blockList') this.resumeAtPrompt(cwd);
+      return;
+    }
+    const block = this.hydrateBlock(running.block);
+    block._pendingCommandEcho = running.commandEcho;
+    block._commandEchoPrefixConsumed = running.echoPrefixConsumed;
+    block._consumeCommandEchoTerminator = running.consumeEchoTerminator;
+    block._commandFromUi = running.commandFromUi;
+    const term = this.attachBlockTerminal(block);
+    this._blocks.push(block);
+    this.sinks.onBlocksChanged();
+    await restoreWindowBuffer(term, running.buffer);
+    if (!this._disposed && block.status === 'executing' && !block.wasLongRunning) this.scheduleLongRunning(block);
   }
 
   resumeAtPrompt(cwd: string | undefined): void {
@@ -463,29 +506,9 @@ export class SessionController {
     ab._pendingCommandEcho = wireCommand.split(/\r?\n/, 1)[0]?.trim() || null;
     ab._commandEchoPrefixConsumed = false;
 
-    // Create the in-block live terminal (hidden host; RunningItem moves it into the card when mounting)
-    const blk = createBlockTerm(this.cols, this.rows);
-    ab.outputTerm = blk.term;
-    ab.outputEl = blk.el;
-    // Track the live block terminal for app-wide drawing operations (shared glyph atlas resets).
-    registerBlockTerminal(this.tabId, blk.term);
-    // Subscribe before the first write. UI mounting can follow a scene transition,
-    // otherwise early capability replies are lost or arrive after the editor timeout.
-    const inputSub = blk.term.onData((data) => {
-      if (!this._disposed && ab.status === 'executing') this.sinks.onTerminalData?.(data);
-    });
-    const tracker = trackBufferTruncation(blk.term, (lines) => {
-      ab.linesTruncated += lines;
-    });
-    ab._truncationTracker = tracker;
-    ab._outputDispose = () => {
-      inputSub.dispose();
-      tracker.dispose();
-      unregisterBlockTerminal(this.tabId, blk.term);
-      blk.dispose();
-    };
+    const term = this.attachBlockTerminal(ab);
     if (isTerminalDebugEnabled()) {
-      terminalDebug('block-terminal-ready', { tabId: this.tabId, blockId: ab.id, cols: blk.term.cols, rows: blk.term.rows });
+      terminalDebug('block-terminal-ready', { tabId: this.tabId, blockId: ab.id, cols: term.cols, rows: term.rows });
     }
 
     // Start the long-running debounce before replaying early output, so the quiet-output check
@@ -526,6 +549,28 @@ export class SessionController {
 
     this.sinks.onBlockStart(ab);
     this.sinks.onBlocksChanged();
+  }
+
+  private attachBlockTerminal(block: InternalBlock): Terminal {
+    // The running view can mount after the first output, so the controller owns replies.
+    const { term, el, dispose } = createBlockTerm(this.cols, this.rows);
+    block.outputTerm = term;
+    block.outputEl = el;
+    registerBlockTerminal(this.tabId, term);
+    const input = term.onData((data) => {
+      if (!this._disposed && block.status === 'executing') this.sinks.onTerminalData?.(data);
+    });
+    const tracker = trackBufferTruncation(term, (lines) => {
+      block.linesTruncated += lines;
+    });
+    block._truncationTracker = tracker;
+    block._outputDispose = () => {
+      input.dispose();
+      tracker.dispose();
+      unregisterBlockTerminal(this.tabId, term);
+      dispose();
+    };
+    return term;
   }
 
   /**
@@ -906,26 +951,26 @@ export class SessionController {
         recoveredExecuting: blocks.filter((block) => block.status === 'executing').length,
       });
     }
-    const seeded: InternalBlock[] = blocks.map((b) => {
-      const wasExecuting = b.status === 'executing';
-      return {
-        ...b,
-        status: wasExecuting ? 'interrupted' : b.status,
-        endedAt: wasExecuting ? Date.now() : b.endedAt,
-        outputTerm: null,
-        outputEl: null,
-        _outputDispose: null,
-        earlyBuf: '',
-        _pendingCommandEcho: null,
-        _commandEchoPrefixConsumed: false,
-        _consumeCommandEchoTerminator: false,
-        _truncationTracker: null,
-        _commandFromUi: false,
-        _fromA: false,
-      };
-    });
-    this._blocks = seeded;
+    this._blocks = blocks.map((block) =>
+      this.hydrateBlock(block.status === 'executing' ? { ...block, status: 'interrupted', endedAt: Date.now() } : block),
+    );
     this.sinks.onBlocksChanged();
+  }
+
+  private hydrateBlock(block: TermBlock): InternalBlock {
+    return {
+      ...block,
+      outputTerm: null,
+      outputEl: null,
+      _outputDispose: null,
+      earlyBuf: '',
+      _pendingCommandEcho: null,
+      _commandEchoPrefixConsumed: false,
+      _consumeCommandEchoTerminator: false,
+      _truncationTracker: null,
+      _commandFromUi: false,
+      _fromA: false,
+    };
   }
 
   /** Preserve each empty submission as a normal block with its directory context. */

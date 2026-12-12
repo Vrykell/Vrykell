@@ -1,7 +1,7 @@
 {
   "name": "vrykell",
   "private": true,
-  "version": "0.3.4",
+  "version": "0.3.5",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -44,6 +44,7 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@xterm/addon-fit": "0.12.0-beta.311",
     "@xterm/addon-search": "0.17.0-beta.310",
+    "@xterm/addon-serialize": "0.15.0-beta.310",
     "@xterm/addon-web-links": "0.13.0-beta.310",
     "@xterm/addon-webgl": "0.20.0-beta.309",
     "@xterm/xterm": "6.1.0-beta.315",

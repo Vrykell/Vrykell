@@ -4,7 +4,7 @@ import { tabCapabilities, type TabHandle } from '@ui/layout/tabHandle';
 import IconCountBadge from '@ui/feedback/IconCountBadge';
 import { Grid } from '@ui/icons';
 import { isHistoryGroupColor } from '@ui/history/historyGroupColor';
-import { canOpenWorkspaceWindow, prewarmDetachedWorkspace } from '@platform/appWindows';
+import { maintainDetachedWorkspaceStandby } from '@platform/appWindows';
 import { useWorkbenchStore } from '../stores/workbench';
 import { useWorkspaceNavigation } from '../stores/navigation';
 import { moveContainer, moveWorkspaceEntity, panesOf, workspaceStripEntities, type WorkspaceScope } from '../model/workbench';
@@ -55,19 +55,10 @@ export function useWorkspaceContainerTabs(
     if (selectedResource && useWorkspaceNavigation.getState().area === scope) focusNativeContainerResource(selectedResource);
   }, [scope, selectedResource]);
   const tabs = snapshot.tabs.filter((tab) => tab.scope === scope);
-  const canTearOff = tabs.filter((tab) => tab.layout).length > 1;
+  const canTearOff = area === scope && tabs.some((tab) => tab.layout && canDragTabAcrossWindows(tab.id));
   useEffect(() => {
-    if (!canTearOff || area !== scope || !canOpenWorkspaceWindow()) return;
-    const warm = () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) prewarmDetachedWorkspace();
-    };
-    const timer = window.setTimeout(warm, 450);
-    window.addEventListener('focus', warm);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('focus', warm);
-    };
-  }, [area, canTearOff, scope]);
+    if (canTearOff) return maintainDetachedWorkspaceStandby();
+  }, [canTearOff, tabs.length]);
   const groups = snapshot.groups.filter((group) => group.scope === scope);
   const handlesById = new Map(resourceHandles.map((handle) => [handle.id, handle]));
   const run = (operation: () => void | Promise<unknown>) => {

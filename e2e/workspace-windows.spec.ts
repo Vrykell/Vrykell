@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { emitPtyOutput, setupTauriMock } from './tauri-mock';
+import { emitPtyOutput, expectAnyTermContains, ptyWrites, setupTauriMock } from './tauri-mock';
 import { pickPlacementZone } from './placement';
 
 const bar = (page: Page) => page.getByTestId('workspace-instance-bar');
@@ -148,33 +148,39 @@ test('a detached window keeps the grabbed tab under the pointer and can join a s
   const newTab = bar(child).locator('.folder-tab[data-active="true"]');
   await expect(newTab).toContainText('未命名 1');
   const aligned = (await newTab.boundingBox())!;
-  const placement = await page.evaluate(() => {
-    const { __WINDOW_OPS__: ops } = window as unknown as {
-      __WINDOW_OPS__: { command: string; value?: { Physical?: { x: number; y: number } } }[];
-    };
-    return ops.filter((row) => row.command === 'plugin:window|set_position').at(-1)?.value?.Physical;
-  });
-  const expectedPointer = { x: x + 100, y: 225 };
-  const actualPointer = { x: placement!.x + aligned.x + aligned.width * grip.ratio, y: placement!.y + aligned.y + grip.offsetY };
-  const coordinates = JSON.stringify({ actualPointer, expectedPointer });
-  expect(Math.abs(actualPointer.x - expectedPointer.x), coordinates).toBeLessThan(2);
-  expect(Math.abs(actualPointer.y - expectedPointer.y), coordinates).toBeLessThan(2);
+  const expectGrabAt = async ({ x, y }: { x: number; y: number }) => {
+    await expect
+      .poll(async () => {
+        const placement = await page.evaluate(() => {
+          const { __WINDOW_OPS__: ops } = window as unknown as {
+            __WINDOW_OPS__: { command: string; value?: { Physical?: { x: number; y: number } } }[];
+          };
+          return ops.filter((row) => row.command === 'plugin:window|set_position').at(-1)?.value?.Physical;
+        });
+        if (!placement) return Infinity;
+        return Math.hypot(placement.x + aligned.x + aligned.width * grip.ratio - x, placement.y + aligned.y + grip.offsetY - y);
+      })
+      .toBeLessThan(2);
+  };
+  await expectGrabAt({ x: x + 100, y: 225 });
   await page.waitForFunction(() => '__WORKSPACE_DRAG__' in window);
-  await page.evaluate(
-    (point) => {
-      (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample(point);
-    },
-    { x: x + 100, y: 225, over: '' },
-  );
+  const outsideSource = { x: 1460, y: 500, over: '' };
+  await page.evaluate((point) => {
+    window.dispatchEvent(new FocusEvent('blur'));
+    (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample(point);
+  }, outsideSource);
+  await expectGrabAt(outsideSource);
   // A renderer move inside the source window must not override the native pointer.
   await page.mouse.move(x, 70);
+  const dropPoint = { x: 1520, y: 610, over: '' };
+  await page.evaluate((point) => {
+    (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample(point);
+  }, dropPoint);
+  await expectGrabAt(dropPoint);
   expect(child.isClosed()).toBe(false);
-  await page.evaluate(
-    (point) => {
-      (window as unknown as { __WORKSPACE_DRAG__: { release: (point: unknown) => void } }).__WORKSPACE_DRAG__.release(point);
-    },
-    { x: x + 100, y: 225, over: '' },
-  );
+  await page.evaluate((point) => {
+    (window as unknown as { __WORKSPACE_DRAG__: { release: (point: unknown) => void } }).__WORKSPACE_DRAG__.release(point);
+  }, dropPoint);
   await page.mouse.up();
   await expect(editor(child).locator('.view-lines')).toContainText('Unsaved content follows the tab.');
   await expect(bar(child).getByRole('tab', { name: /未命名 1/ })).toHaveAttribute('aria-selected', 'true');
@@ -263,7 +269,7 @@ test('a detached window keeps the grabbed tab under the pointer and can join a s
 });
 
 for (const returnWhileHeld of [true, false]) {
-  test(`returning to the source strip ${returnWhileHeld ? 'while held' : 'on release'} discards the temporary window`, async ({
+  test(`returning to the source strip ${returnWhileHeld ? 'while held' : 'on release'} restores the source tab`, async ({
     page,
     context,
   }) => {
@@ -294,8 +300,18 @@ for (const returnWhileHeld of [true, false]) {
       );
     if (returnWhileHeld) {
       await move('sample');
-      await closed;
+      await expect.poll(async () => (await ops()).filter((row) => row.command === 'plugin:window|hide').length).toBe(1);
       await expect(page.locator('[data-reorder-preview="item"]')).toContainText('未命名 1');
+      await page.evaluate(() => {
+        (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample({
+          x: 1460,
+          y: 500,
+          over: '',
+        });
+      });
+      await expect.poll(async () => (await ops()).filter((row) => row.command === 'plugin:window|show').length).toBe(2);
+      expect(provisional.isClosed()).toBe(false);
+      await expect(editor(provisional).locator('.view-lines')).toContainText('Unsaved content follows the tab.');
     }
     await move('release');
     await page.mouse.up();
@@ -549,6 +565,111 @@ test('moves an idle terminal from its menu without spawning another shell', asyn
     }));
   await expect.poll(() => ptyOperations(page)).toEqual({ spawns: 1, closes: 0, moves: 1 });
   await expect.poll(() => ptyOperations(child)).toMatchObject({ spawns: 0 });
+  await expect(bar(page).locator('[data-tab-kind="session"]')).toHaveCount(0);
+});
+
+for (const scene of ['running block', 'alternate screen'] as const) {
+  test(`moves a live terminal in the ${scene} with its process and output`, async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await setupTauriMock(context, { workspaceWindows: true });
+    await page.goto('/');
+    await expect(page.getByPlaceholder(/输入命令/)).toBeEditable();
+    if (scene === 'alternate screen') {
+      await page.getByTestId('workspace-area-code').click();
+      await bar(page).getByRole('button', { name: '新建文件', exact: true }).click();
+      await expect(bar(page).getByRole('tab', { name: /未命名/ })).toBeVisible();
+      await page.getByTestId('workspace-area-terminal').click();
+    }
+    await page.waitForFunction(async () => {
+      const path = '/src/features/terminal/stores/terminal.ts';
+      const { useTerminalStore } = (await import(path)) as typeof import('../src/features/terminal/stores/terminal');
+      return Object.values(useTerminalStore.getState().startupStates).includes('ready');
+    });
+    await emitPtyOutput(page, `\x1b]133;E;${btoa('long-command')}\x07\x1b]133;C\x07`);
+    await emitPtyOutput(page, 'MOVE-BEFORE\r\n');
+    await expectAnyTermContains(page, 'MOVE-BEFORE', 10000);
+    if (scene === 'alternate screen') {
+      await emitPtyOutput(page, '\x1b[?1049h\x1b[?1h');
+      await expect(page.getByText('TUI · long-command', { exact: true })).toBeVisible();
+      await emitPtyOutput(page, '\x1b[HMOVE-TUI\r\n');
+      await expectAnyTermContains(page, 'MOVE-TUI', 10000);
+    }
+    await page.evaluate(() => {
+      (window as Window & { __PTY_MOVE_LATE_OUTPUT__?: string }).__PTY_MOVE_LATE_OUTPUT__ = 'MOVE-DURING\r\n';
+    });
+    const popup = page.waitForEvent('popup');
+    const tab = bar(page).getByRole('tab', { selected: true });
+    if (scene === 'alternate screen') {
+      const bounds = (await tab.boundingBox())!;
+      const x = Math.round(bounds.x + bounds.width / 2);
+      await page.evaluate(() => {
+        (window as Window & { __HOLD_WINDOW_DRAG__?: boolean }).__HOLD_WINDOW_DRAG__ = true;
+      });
+      await page.mouse.move(x, bounds.y + bounds.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x, 145, { steps: 5 });
+      const preview = await popup;
+      await page.waitForFunction(() => '__WORKSPACE_DRAG__' in window);
+      const point = { x: 100 + x, y: 245, over: '' };
+      await page.evaluate((point) => {
+        (window as unknown as { __WORKSPACE_DRAG__: { sample: (point: unknown) => void } }).__WORKSPACE_DRAG__.sample(point);
+      }, point);
+      await expectAnyTermContains(preview, 'MOVE-TUI', 20_000);
+      await page.evaluate((point) => {
+        (window as unknown as { __WORKSPACE_DRAG__: { release: (point: unknown) => void } }).__WORKSPACE_DRAG__.release(point);
+      }, point);
+      await page.mouse.up();
+    } else {
+      await tab.press('Shift+F10');
+      await page.getByText('将标签页移到新窗口', { exact: true }).click();
+    }
+    const child = await popup;
+    await expectAnyTermContains(child, scene === 'alternate screen' ? 'MOVE-TUI' : 'MOVE-BEFORE', 10000);
+    await expectAnyTermContains(child, 'MOVE-DURING', 10000);
+    await expect(bar(page).locator('[data-tab-kind="session"]')).toHaveCount(0);
+    await expect.poll(() => child.evaluate(() => (window as Window & { __PTY_SPAWNS__?: unknown[] }).__PTY_SPAWNS__?.length)).toBe(0);
+    if (scene === 'alternate screen') {
+      await child.locator('.xterm-helper-textarea:visible').first().press('ArrowUp');
+      await expect.poll(() => ptyWrites(child)).toContain('\x1bOA');
+    } else {
+      await child.getByTestId('running-term').locator('.xterm-helper-textarea').press('q');
+      await expect.poll(() => ptyWrites(child)).toContain('q');
+    }
+    if (scene === 'alternate screen') await emitPtyOutput(child, '\x1b[?1049l');
+    await emitPtyOutput(child, '\r\nMOVE-AFTER\r\n\x1b]133;D;0\x07\x1b]133;A\x07\x1b]133;B\x07');
+    const block = child.locator('[data-testid^="command-block-"]').filter({ hasText: 'long-command' });
+    await expect(block).toContainText('MOVE-AFTER');
+    await expect(block).toContainText('MOVE-BEFORE');
+    await expect(child.getByPlaceholder(/输入命令/)).toBeEditable();
+  });
+}
+
+test('moves a classic terminal without an integrated prompt', async ({ page, context }) => {
+  await setupTauriMock(context, { workspaceWindows: true });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'vrykell-agent-settings',
+      JSON.stringify({ version: 8, state: { global: { openModeByShell: { zsh: 'classic', bash: 'classic' } }, overrides: {} } }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.locator('.terminal-pane:visible .xterm')).toBeVisible();
+  await emitPtyOutput(page, '\x1b[?1hCLASSIC-BEFORE\r\n');
+  await expectAnyTermContains(page, 'CLASSIC-BEFORE', 10000);
+  await page.waitForFunction(async () => {
+    const path = '/src/features/terminal/stores/terminal.ts';
+    const { useTerminalStore } = (await import(path)) as typeof import('../src/features/terminal/stores/terminal');
+    return Object.values(useTerminalStore.getState().startupStates).includes('ready');
+  });
+  await bar(page).getByRole('tab', { selected: true }).press('Shift+F10');
+  const popup = page.waitForEvent('popup');
+  await page.getByText('将标签页移到新窗口', { exact: true }).click();
+  const child = await popup;
+  await expectAnyTermContains(child, 'CLASSIC-BEFORE', 10000);
+  await child.locator('.terminal-pane:visible .xterm-helper-textarea').first().press('ArrowUp');
+  await expect.poll(() => ptyWrites(child)).toContain('\x1bOA');
+  await emitPtyOutput(child, '\r\nCLASSIC-AFTER\r\n');
+  await expectAnyTermContains(child, 'CLASSIC-AFTER', 10000);
   await expect(bar(page).locator('[data-tab-kind="session"]')).toHaveCount(0);
 });
 

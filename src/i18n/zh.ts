@@ -1391,7 +1391,7 @@ const zh: Record<string, string> = {
   'Could not move the tab to a new window': '无法将标签页移到新窗口',
   'The new window could not receive this tab.': '新窗口未能接收此标签页。',
   'The tab changed before the move could finish.': '标签页在移动完成前发生了变化。',
-  'A terminal can move to a new window when it is at a command prompt in block mode.': '终端可以在块模式下回到命令提示符后移到新窗口。',
+  'The terminal is still preparing its output. Try moving the tab again.': '终端正在整理输出，请再移动一次标签页。',
   'This tab is too large to move to a new window.': '此标签页内容过大，无法移到新窗口。',
   'Add terminal to group': '在此分组新建终端',
   'Rename tab group': '重命名分组',
