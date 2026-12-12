@@ -25,6 +25,9 @@ vi.mock('../hooks/useInputEditorController', () => ({
       tabCwd: '/work',
       recentGitBranch: 'dev',
       ghost: '',
+      suggestions: {},
+      updateCaret: vi.fn(),
+      setEditorFocused: vi.fn(),
       handleChange: (event: { target: { value: string } }) => setText(event.target.value),
     };
   },

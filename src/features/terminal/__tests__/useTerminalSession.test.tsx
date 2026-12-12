@@ -36,9 +36,12 @@ vi.mock('@xterm/xterm', () => ({
     cols = terminalGrid.cols;
     rows = terminalGrid.rows;
     options: Record<string, unknown> = { fontSize: 13 };
-    buffer = { active: { viewportY: 0, baseY: 0, cursorY: 0, getLine: () => undefined, getNullCell: () => ({}) } };
+    buffer = {
+      active: { viewportY: 0, baseY: 0, cursorY: 0, getLine: () => undefined, getNullCell: () => ({}) },
+      onBufferChange: () => ({ dispose() {} }),
+    };
     element = document.createElement('div');
-    parser = { registerOscHandler: () => {}, registerCsiHandler: () => ({ dispose() {} }) };
+    parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }) };
     loadAddon() {}
     open() {}
     write = writeMock;
@@ -55,6 +58,12 @@ vi.mock('@xterm/xterm', () => ({
       return { dispose() {} };
     }
     onSelectionChange() {
+      return { dispose() {} };
+    }
+    onWriteParsed() {
+      return { dispose() {} };
+    }
+    onScroll() {
       return { dispose() {} };
     }
   },

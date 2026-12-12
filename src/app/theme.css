@@ -328,23 +328,14 @@ textarea,
 .command-completion-trigger .key-hint {
   height: 14px;
 }
-.checkbox-menu-compact .workspace-floating-row[aria-checked='true'] {
+.checkbox-menu-compact:not(:has(.completion-shortcut-custom)) .workspace-floating-row[aria-checked='true'] {
   background: var(--selection-bg) !important;
 }
 .checkbox-menu-compact .workspace-floating-row {
   border-radius: 0;
 }
 .completion-shortcut-custom {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  text-align: left;
-  font-size: var(--fs-label);
+  box-shadow: inset 0 1px var(--border);
 }
 
 * {
@@ -1988,7 +1979,8 @@ input.ssh-auth-response::placeholder {
   max-height: min(180px, 35vh);
   overflow-y: auto;
 }
-.directory-picker :is(.directory-picker-parent, [role='option']) {
+.directory-picker :is(.directory-picker-parent, [role='option']),
+.checkbox-menu-compact:has(.completion-shortcut-custom) .workspace-floating-row {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -2024,6 +2016,7 @@ input.ssh-auth-response::placeholder {
   border-top: 1px solid var(--border);
   pointer-events: none;
 }
+.checkbox-menu-compact:has(.completion-shortcut-custom) .workspace-floating-row:is(:hover, :focus-visible),
 .directory-picker :is(.directory-picker-parent, [role='option']):is(:hover, :focus-visible),
 .directory-picker-list button[aria-selected='true'] {
   background: var(--hover);

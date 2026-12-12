@@ -138,7 +138,7 @@ test('keeps a saved new file in its split pane instead of exiting the editor', a
   await expect(page.locator('.workspace-layout')).toHaveAttribute('data-area', 'code');
 });
 
-test('keeps split conversation tools in the existing tab strip, not extra pane headers', async ({ page }, info) => {
+test('moves conversation tools with focus while keeping both drafts', async ({ page }, info) => {
   await setupTauriMock(page, {});
   await page.goto('/');
   await page.getByTestId('workspace-area-ai').click();
@@ -150,10 +150,13 @@ test('keeps split conversation tools in the existing tab strip, not extra pane h
   await pickPlacementZone(page, workspace.locator('.unified-pane').first(), 'right');
   await expect(workspace.locator('[data-chat-composer]')).toHaveCount(2);
   await expect(workspace.locator('.chat-conversation-heading')).toHaveCount(0);
-  await expect(bar.getByRole('button', { name: '会话设置', exact: true })).toHaveCount(1);
+  await expect(bar.getByRole('button', { name: '会话设置', exact: true })).toHaveCount(0);
+  const tools = workspace.getByTestId('pane-toolbar');
+  await expect(tools).toHaveCount(2);
   await workspace.locator('[data-chat-composer]').first().fill('First draft');
+  await expect(tools.first().getByRole('button', { name: '会话设置', exact: true })).toBeVisible();
   await workspace.locator('[data-chat-composer]').last().fill('Second draft');
-  await expect(bar.getByRole('button', { name: '会话设置', exact: true })).toHaveCount(1);
+  await expect(tools.last().getByRole('button', { name: '会话设置', exact: true })).toBeVisible();
   await expect(workspace.locator('[data-chat-composer]').first()).toHaveValue('First draft');
   await page.screenshot({ path: info.outputPath('conversation-panes-one-toolbar.png') });
 });

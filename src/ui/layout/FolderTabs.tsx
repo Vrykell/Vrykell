@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { IconButton } from '@ui/actions/IconButton';
+import { WorkspaceActions } from './WorkspaceHeader';
 import EditorActions from '@ui/menus/EditorActions';
 import ContextMenu, { type ContextMenuItem, type MenuAnchor } from '@ui/menus/ContextMenu';
 import { X, iconSizes } from '@ui/icons';
@@ -62,8 +63,6 @@ export default function FolderTabs({
 }) {
   const instanceId = useId();
   const [blankMenu, setBlankMenu] = useState<MenuAnchor | null>(null);
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  useHorizontalWheel(toolbarRef, true);
   const actionsForTab = (id: string) => {
     const items = [...(tabActions?.(id) ?? []), ...(id === selected ? (menuItems ?? []) : [])];
     const labels = new Set<string>();
@@ -100,9 +99,9 @@ export default function FolderTabs({
         onBlankContext={onBlankContext ?? (menuItems ? setBlankMenu : undefined)}
         render={(item, preview) => <FolderTabContent item={item} selected={selected === item.id} onClose={preview ? undefined : onClose} />}
       />
-      <div ref={toolbarRef} className="folder-actions">
-        {toolbar}
-      </div>
+      <WorkspaceActions>
+        <FolderActions>{toolbar}</FolderActions>
+      </WorkspaceActions>
       {creation && <div className="folder-create">{creation}</div>}
       {blankMenu && (
         <ContextMenu
@@ -113,6 +112,16 @@ export default function FolderTabs({
           onClose={() => setBlankMenu(null)}
         />
       )}
+    </div>
+  );
+}
+
+function FolderActions({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useHorizontalWheel(ref, true);
+  return (
+    <div ref={ref} className="folder-actions">
+      {children}
     </div>
   );
 }

@@ -52,6 +52,7 @@ const screen = z
     preAltScene: z.enum(['classic', 'blockList']),
     blockMode: z.boolean(),
     promptReady: z.boolean(),
+    classicPrompt: z.object({ rowOffset: z.number().int().min(-4).max(0), column: z.number().int().min(0).max(2000) }).optional(),
     fullscreen: z.boolean(),
     programTitle: z.string().max(320),
     main: buffer.optional(),

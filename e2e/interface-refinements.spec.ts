@@ -189,7 +189,7 @@ test('restores sidebar history, fits rename inputs and colors complete fenced bl
   await expect(page.getByRole('menu')).toBeVisible();
 });
 
-test('retains command-cycle ownership across argument completion', async ({ page }) => {
+test('accepts a selected command before completing arguments in a new draft', async ({ page }) => {
   const input = page.locator('textarea[data-terminal-input="true"]:visible');
   await expect(input).toBeVisible();
   await page.evaluate(async () => {
@@ -206,15 +206,14 @@ test('retains command-cycle ownership across argument completion', async ({ page
     useAgentSettings.setState((state) => ({ global: { ...state.global, completeEnabled: true } }));
   });
   await input.fill('git');
-  await input.press('Tab');
-  await expect(input).toHaveValue('git status');
+  const suggestions = page.getByRole('listbox', { name: '命令补全候选' });
+  await expect(suggestions.getByRole('option', { name: 'git status' })).toBeVisible();
+  await input.press('ArrowDown');
   await input.press('Tab');
   await expect(input).toHaveValue('git log');
-  await input.press('Shift+Tab');
-  await expect(input).toHaveValue('git status');
-  await input.press('Escape');
-  await expect(input).toHaveValue('git');
+  await expect(suggestions).toHaveCount(0);
   await input.fill('cat not');
+  await expect(suggestions.getByRole('option', { name: 'cat notes.txt' })).toBeVisible();
   await input.press('Tab');
   await expect(input).toHaveValue('cat notes.txt');
 });

@@ -1,7 +1,17 @@
 import { create } from 'zustand';
 import { createPortal } from 'react-dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { closeActiveMenu } from '../hooks/useExclusiveMenu';
+import { WorkspaceHeaderActive } from './WorkspaceHeader';
 
 export interface ListReorderDrag {
   /** Container id; rows opt in with `data-reorder-list` on the list element. */
@@ -738,7 +748,10 @@ export function ListReorderPreview({
   const drag = useListReorder((state) => (state.drag?.listId === listId ? state.drag : null));
   const position = useListReorder((state) => state.position);
   const content = useMemo(() => (drag ? children(drag) : null), [drag, children]);
-  if (!drag || !position || owner?.current?.closest('[hidden], [inert]')) return null;
+  // The host moves in a layout effect, so its DOM parent still reflects the previous tab during render.
+  const active = useContext(WorkspaceHeaderActive);
+  const visible = active ?? !owner?.current?.closest('[hidden], [inert]');
+  if (!drag || !position || !visible) return null;
   const floating = followsPointer?.(drag, position);
   const inside = (value: number, extent: number, length = 0) => Math.max(4, Math.min(value, extent - length - 4));
   const style =

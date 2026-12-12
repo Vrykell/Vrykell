@@ -84,17 +84,18 @@ export default function CompletionControl({ onReturnFocus }: { onReturnFocus: ()
           <div ref={panel} style={{ position: 'fixed', ...position, width: 180, zIndex: 200 }}>
             <CheckboxMenu
               compact
+              checkmark
               triggerRef={trigger}
               title={t('Completion shortcuts')}
               options={options}
               onToggle={toggle}
               onClose={close}
-              style={{ position: 'relative', minWidth: 0, width: '100%' }}
+              style={{ position: 'relative', minWidth: 0, width: '100%', padding: 0, overflow: 'hidden' }}
               footer={
                 <button
                   type="button"
                   data-subtle
-                  className="completion-shortcut-custom"
+                  className="completion-shortcut-custom workspace-floating-row"
                   onClick={(event) => {
                     event.currentTarget.focus();
                     setCapturing(true);

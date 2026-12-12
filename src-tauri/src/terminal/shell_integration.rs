@@ -27,7 +27,12 @@ __ait_precmd() {
   printf '\e]133;A\a'
   local b=$(git branch --show-current 2>/dev/null) && [[ -n "$b" ]] && \
     printf '\e]133;G;%s\a' "$(printf %s "$b" | base64 | tr -d '\n')"
-  printf '\e]133;B\a'
+  if [[ "${VRYKELL_BLOCK_MODE:-0}" == "1" ]]; then
+    printf '\e]133;B\a'
+  else
+    local end_marker=$'%{\e]133;B\a%}'
+    [[ "$PROMPT" == *"$end_marker" ]] || PROMPT+="$end_marker"
+  fi
 }
 __ait_preexec() {
   printf '\e]133;E;%s\a' "$(printf %s "$1" | base64 | tr -d '\n')"
@@ -59,9 +64,12 @@ __ait_mark_prompt_ready() {
   if [[ "${VRYKELL_BLOCK_MODE:-0}" == "1" ]]; then
     PS1=''
     PS2=''
+    printf '\e]133;B\a'
+  else
+    local end_marker='\[\e]133;B\a\]'
+    [[ "$PS1" == *"$end_marker" ]] || PS1+="$end_marker"
   fi
   __ait_in_prompt=1
-  printf '\e]133;B\a'
 }
 if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
   PROMPT_COMMAND=(__ait_prompt_command "${PROMPT_COMMAND[@]}" __ait_mark_prompt_ready)

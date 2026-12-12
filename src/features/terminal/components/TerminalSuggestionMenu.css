@@ -1,0 +1,35 @@
+.directory-picker.terminal-suggestion-menu {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(152px, 100vw - 16px);
+  max-width: min(284px, 100vw - 16px);
+  padding: 4px;
+  border-radius: var(--radius-card);
+}
+
+.terminal-suggestion-menu.directory-picker [role='option'] {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 25px;
+  align-items: center;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  line-height: 18px;
+}
+
+.terminal-suggestion-menu.directory-picker [role='option'][aria-selected='true'] {
+  background: color-mix(in srgb, var(--resource-accent) 18%, var(--hover));
+}
+
+.terminal-suggestion-menu strong {
+  color: var(--resource-accent);
+  font-weight: 600;
+}
+
+.terminal-suggestion-menu kbd {
+  font: inherit;
+  font-size: 0.92em;
+  line-height: inherit;
+  color: var(--text-secondary);
+  text-align: center;
+}

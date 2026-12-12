@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { fileOpsFor } from '@features/files';
-import { completeFilePath, pathCompletionToken, type PathCompletion } from '@features/files/services/pathCompletion';
-import { localCompleteCandidates } from '@features/agent/services/complete';
+import type { PathCompletion } from '@features/files/services/pathCompletion';
 import { useSessionStore } from '@features/workspace';
 import { leaves } from '@features/workspace/model/windowLayout';
-import { completeShell, warmShellCompletion } from '@platform/api/completion';
+import { warmShellCompletion } from '@platform/api/completion';
 import { isWindows } from '@platform/runtime';
 import { terminalDebug } from '../services/terminalDebug';
-import { resolveCompletion, type CompletionProvider } from '../services/completionArbiter';
+import { queryTerminalSuggestions, suggestionOptions } from '../services/terminalSuggestions';
 import { useTerminalStore } from '../stores/terminal';
 
 const WARM_INTERVAL_MS = 60_000;
@@ -95,13 +93,11 @@ export function usePathCompletion({
       return true;
     }
     const cursor = input.selectionStart;
-    const token = pathCompletionToken(text, cursor, shell);
     const started = performance.now();
     const request = ++sequence.current;
     pending.current = true;
     setOwnsCompletion(true);
     const context = latest.current;
-    const ops = fileOpsFor(connectionId ? { kind: 'ssh', connectionId } : { kind: 'local' });
     const isCurrent = () =>
       request === sequence.current &&
       latest.current.text === text &&
@@ -114,22 +110,7 @@ export function usePathCompletion({
       document.activeElement === input &&
       input.selectionStart === cursor &&
       input.selectionEnd === cursor;
-    // One applicable provider per attempt: path-shaped input never starts a shell process, and
-    // command words never wait for a directory listing. History stays the first tier.
-    const providers: CompletionProvider<PathCompletion>[] = [];
-    const suffixes =
-      !text.includes('\n') && cursor === text.length ? localCompleteCandidates(text).filter((suffix) => !/[\r\n]/.test(suffix)) : [];
-    if (suffixes.length) {
-      providers.push({
-        id: 'builtin',
-        complete: () => Promise.resolve(suffixes.map((suffix) => ({ text: text + suffix, cursor: text.length + suffix.length }))),
-      });
-    } else if (token) {
-      providers.push({ id: 'path', complete: () => completeFilePath(text, cursor, token, cwd, ops) });
-    } else if (!remote && text.length > 0 && !text.includes('\n')) {
-      providers.push({ id: 'shell', complete: () => completeShell(text, cursor, cwd, shell) });
-    }
-    void resolveCompletion<PathCompletion>(providers, isCurrent).then((result) => {
+    void queryTerminalSuggestions({ text, cursor, cwd, shell, remote, connectionId }, isCurrent).then((result) => {
       if (!isCurrent()) {
         if (request === sequence.current) {
           pending.current = false;
@@ -143,7 +124,7 @@ export function usePathCompletion({
         setOwnsCompletion(false);
         return;
       }
-      const candidates = result.candidates;
+      const candidates = suggestionOptions(text, result.candidates);
       if (
         request !== sequence.current ||
         latest.current.text !== text ||
@@ -157,8 +138,10 @@ export function usePathCompletion({
         input.selectionStart !== cursor ||
         input.selectionEnd !== cursor ||
         !candidates.length
-      )
+      ) {
+        setOwnsCompletion(false);
         return;
+      }
       terminalDebug('completion-resolved', {
         provider: result.provider,
         chars: text.length,
@@ -189,6 +172,9 @@ export function usePathCompletion({
     acceptPathCompletion,
     restorePathCompletion,
     ownsCompletion,
+    shell,
+    remote,
+    connectionId,
     isCyclingPathCompletion: () => pending.current || cycle.current !== null,
   };
 }

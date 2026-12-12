@@ -40,6 +40,25 @@ async function pointAtLiveTerminal(page: Page, host: Locator, scroll: Locator) {
   await page.mouse.move(screen.x + screen.width / 2, bottom >= top ? (top + bottom) / 2 : top);
 }
 
+test('reset keeps alternate screen wheel reports instead of sending cursor keys', async ({ page }) => {
+  await setupTauriMock(page);
+  await page.goto('/');
+  await startRunningBlock(page);
+  await emitPtyOutput(page, '\x1b[?1049h\x1b[?1003;1006hREADY');
+  await expect(page.getByTestId('tui-banner')).toBeVisible();
+  const screen = page.locator('.terminal-pane .xterm-screen:visible').first();
+  await screen.click({ button: 'right' });
+  await page.getByRole('menu', { name: '操作菜单' }).getByText('重置终端输入模式', { exact: true }).click();
+  await screen.hover();
+  const before = (await ptyWrites(page)).length;
+  await page.mouse.wheel(0, -120);
+  await page.mouse.wheel(0, 120);
+  const output = async () => (await ptyWrites(page)).slice(before).join('');
+  await expect.poll(output).toContain('\x1b[<64;');
+  await expect.poll(output).toContain('\x1b[<65;');
+  expect(await output()).not.toMatch(/\x1b(?:\[|O)[AB]/);
+});
+
 test('a running block mounts a visible xterm with live output and switches to a snapshot once finished', async ({ page }) => {
   await setupTauriMock(page);
   await page.goto('/');

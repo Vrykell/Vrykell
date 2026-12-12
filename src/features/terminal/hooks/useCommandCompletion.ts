@@ -23,7 +23,7 @@ interface UseCommandCompletionOptions {
 export function useCommandCompletion({ text, aiMode, isFocused, visible, cwd, inputRef, setText }: UseCommandCompletionOptions) {
   const completeOn = useAgentSettings((state) => state.global.completeEnabled);
   const completeDebounceMs = useAgentSettings((state) => state.global.completeDebounceMs);
-  const [suggestions, setSuggestions] = useState<{ commands: string[]; cwd?: string }>({ commands: [] });
+  const [suggestions, setSuggestions] = useState<{ commands: string[]; cwd?: string; history?: boolean }>({ commands: [] });
   const enabled = completeOn && !aiMode && isFocused && visible && text.trim().length > 0 && !text.includes('\n');
   const ghostCandidates =
     enabled && suggestions.cwd === cwd
@@ -56,7 +56,7 @@ export function useCommandCompletion({ text, aiMode, isFocused, visible, cwd, in
 
     const locals = localCompleteCandidates(text);
     if (locals.length > 0) {
-      setSuggestions({ commands: locals.map((suffix) => text + suffix), cwd });
+      setSuggestions({ commands: locals.map((suffix) => text + suffix), cwd, history: true });
       return;
     }
 
@@ -117,6 +117,7 @@ export function useCommandCompletion({ text, aiMode, isFocused, visible, cwd, in
     isCyclingCompletion: () => completionRef.current !== null,
     ghost,
     ghostCandidates,
+    historyGhost: suggestions.history,
     clearGhost,
     acceptCompletion,
     restoreCompletion,
