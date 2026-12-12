@@ -13,6 +13,24 @@ afterEach(() => {
 });
 
 describe('terminal input recovery', () => {
+  it.each([
+    [1000, 'vt200'],
+    [1002, 'drag'],
+    [1003, 'any'],
+  ] as const)('keeps alternate mouse mode %i during recovery', async (mode, tracking) => {
+    const term = new Terminal();
+    state.term = term;
+    vi.spyOn(term, 'focus').mockImplementation(() => {});
+    await write(term, '\x1b[?1049h\x1b[?1;66;1004;1006;' + mode + 'h');
+    resetTerminalInputModes('pane');
+    await write(term, '');
+    expect(term.modes).toMatchObject({ mouseTrackingMode: tracking, applicationCursorKeysMode: false, applicationKeypadMode: false });
+    await write(term, '\x1b[?1049l');
+    resetTerminalInputModes('pane');
+    await write(term, '');
+    expect(term.modes.mouseTrackingMode).toBe('none');
+  });
+
   it('clears stale tracking and cursor modes while retaining native keyboard negotiation and screen text', async () => {
     const term = new Terminal({ ...getTerminalInputOptions(true) });
     state.term = term;
