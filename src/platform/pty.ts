@@ -55,12 +55,19 @@ export function ptyClose(id: string): Promise<void> {
   return invoke('pty_close', { id });
 }
 
-export function movePtySessions(target: string, moves: { id: string; inputEpoch: number; tabId: string }[]): Promise<void> {
+export function preparePtyWindowMove(id: string): Promise<number> {
+  return invoke('pty_prepare_window_move', { id });
+}
+
+export function movePtySessions(
+  target: string,
+  moves: { id: string; inputEpoch: number; tabId: string; outputSequence?: number }[],
+): Promise<void> {
   return invoke('pty_move_to_window', { target, moves });
 }
 
 export function rememberPtyInputEpoch(id: string, epoch: number): void {
-  observedInputEpochs.set(id, epoch);
+  observedInputEpochs.set(id, Math.max(epoch, observedInputEpochs.get(id) ?? 0));
 }
 
 /** Terminate the current workspace window's PTY sessions on reload. */
@@ -76,12 +83,25 @@ function ownerTarget() {
   }
 }
 
-export function onPtyOutput(cb: (id: string, events: DispatchEvent[]) => void): Promise<UnlistenFn> {
-  return listen<{ id: string; events: DispatchEvent[]; inputEpoch?: number }>(
+export interface PtyOutputBatch {
+  id: string;
+  events: DispatchEvent[];
+  inputEpoch?: number;
+  sequence?: number;
+}
+
+export interface PtyMovedSession {
+  id: string;
+  inputEpoch: number;
+  output: PtyOutputBatch[];
+}
+
+export function onPtyOutput(cb: (id: string, events: DispatchEvent[], sequence?: number) => void): Promise<UnlistenFn> {
+  return listen<PtyOutputBatch>(
     'pty-output',
     (e) => {
-      if (typeof e.payload.inputEpoch === 'number') observedInputEpochs.set(e.payload.id, e.payload.inputEpoch);
-      cb(e.payload.id, e.payload.events);
+      if (typeof e.payload.inputEpoch === 'number') rememberPtyInputEpoch(e.payload.id, e.payload.inputEpoch);
+      cb(e.payload.id, e.payload.events, e.payload.sequence);
     },
     ownerTarget(),
   );
@@ -92,6 +112,6 @@ export function onPtyExit(cb: (id: string, code: number | null) => void): Promis
   return listen<{ id: string; code: number | null }>('pty-exit', (e) => cb(e.payload.id, e.payload.code ?? null), ownerTarget());
 }
 
-export function onPtyMoved(cb: (ids: string[]) => void): Promise<UnlistenFn> {
-  return listen<string[]>('pty-moved', (event) => cb(event.payload), ownerTarget());
+export function onPtyMoved(cb: (sessions: PtyMovedSession[]) => void): Promise<UnlistenFn> {
+  return listen<PtyMovedSession[]>('pty-moved', (event) => cb(event.payload), ownerTarget());
 }

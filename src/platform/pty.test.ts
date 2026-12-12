@@ -66,8 +66,8 @@ describe('pty IPC wrapper', () => {
     await onPtyOutput(cb);
     const handler = listenMock.mock.calls[0][1];
     const events = [{ kind: 'data', text: 'hello' }];
-    handler({ payload: { id: 's', events } });
-    expect(cb).toHaveBeenCalledWith('s', events);
+    handler({ payload: { id: 's', events, sequence: 7 } });
+    expect(cb).toHaveBeenCalledWith('s', events, 7);
   });
 
   it('rejects native foreground changes before the webview receives their output', async () => {

@@ -1,10 +1,13 @@
 import type { TermBlock } from './pipeline/termBlock';
 import type { PaneInput } from '../stores/input';
+import type { WindowTerminalScreen } from '../model/windowScreen';
 
 export interface TerminalHandoff {
   paneId: string;
   sessionId: string;
   inputEpoch: number;
+  outputSequence?: number;
+  screen?: WindowTerminalScreen;
   cwd?: string;
   shell?: string;
   draft?: PaneInput;
@@ -17,6 +20,7 @@ interface TerminalAdoption extends TerminalHandoff {
 
 interface TerminalOwner {
   read: () => Omit<TerminalHandoff, 'inputEpoch'> | null;
+  capture: () => Promise<TerminalHandoff | null>;
   release: (sessionId: string) => void;
 }
 const owners = new Map<string, TerminalOwner>();
@@ -31,6 +35,10 @@ export function registerTerminalHandoff(paneId: string, owner: TerminalOwner) {
 
 export function readTerminalHandoff(paneId: string) {
   return owners.get(paneId)?.read() ?? null;
+}
+
+export function captureTerminalHandoff(paneId: string) {
+  return owners.get(paneId)?.capture() ?? Promise.resolve(null);
 }
 
 export function releaseTerminalHandoff(paneId: string, sessionId: string): void {

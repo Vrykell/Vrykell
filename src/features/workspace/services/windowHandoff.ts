@@ -20,7 +20,7 @@ import {
   type TabDragGrip,
   type WorkspaceWindowTarget,
 } from '@platform/appWindows';
-import { movePtySessions, ptyInputEpoch } from '@platform/pty';
+import { movePtySessions } from '@platform/pty';
 import { diagnostic } from '@platform/diagnostics';
 import { useWorkspaceWindowStaging } from '@platform/workspaceWindowIdentity';
 import { flushEditorChanges } from '@ui/editor/code/pendingChanges';
@@ -31,6 +31,7 @@ import { useBlockStore } from '@features/terminal/stores/blocks';
 import { useInputStore } from '@features/terminal/stores/input';
 import { useTerminalStore } from '@features/terminal/stores/terminal';
 import {
+  captureTerminalHandoff,
   discardTerminalHandoffs,
   readTerminalHandoff,
   releaseTerminalHandoff,
@@ -176,10 +177,7 @@ const clearTabGesture = (active: TabGesture) => {
 };
 
 function reopenSourceStrip(active: TabGesture, point: DesktopPoint, grabRatio?: number) {
-  if (active.detaching) {
-    discardWarmedWorkspace(true);
-    active.prepared = undefined;
-  }
+  if (active.detaching) concealDetachedWorkspacePreview();
   active.detaching = false;
   document.documentElement.removeAttribute('data-workspace-drag-outside');
   if (!active.captureLost) return;
@@ -292,8 +290,8 @@ export const trackDetachedWorkspaceTab: TrackWindowTabDrag = (id, event) => {
   if (tabGesture.tracking.observedNative()) return;
   const startingDetach = event.detaching && !tabGesture.detaching;
   if (!event.detaching && tabGesture.detaching) {
-    discardWarmedWorkspace(true);
-    tabGesture.prepared = undefined;
+    concealDetachedWorkspacePreview();
+    document.documentElement.removeAttribute('data-workspace-drag-outside');
   }
   tabGesture.detaching = event.detaching;
   if (tabGesture.toDesktop) {
@@ -340,7 +338,7 @@ interface OutgoingTab {
 }
 
 async function readSettledTerminal(paneId: string) {
-  let snapshot = readTerminalHandoff(paneId);
+  let snapshot = await captureTerminalHandoff(paneId);
   const deadline = performance.now() + 2500;
   while (
     !snapshot &&
@@ -350,7 +348,7 @@ async function readSettledTerminal(paneId: string) {
   ) {
     // Let initial prompt detection or the final xterm write settle before taking the snapshot.
     await new Promise<void>((resolve) => setTimeout(resolve, 25));
-    snapshot = readTerminalHandoff(paneId);
+    snapshot = await captureTerminalHandoff(paneId);
   }
   return snapshot;
 }
@@ -364,8 +362,8 @@ async function readOutgoingTerminal(id: string, paneIds?: ReadonlySet<string>): 
   const specs = panes.filter((pane) => !paneIds || paneIds.has(pane.id));
   if (!specs.length) throw unavailable();
   const whole = specs.length === panes.length;
-  const atPrompt = () => new Error(t('A terminal can move to a new window when it is at a command prompt in block mode.'));
-  const original = await Promise.all(
+  const notReady = () => new Error(t('The terminal is still preparing its output. Try moving the tab again.'));
+  const terminals = await Promise.all(
     specs.map(async (pane) => {
       const snapshot = await readSettledTerminal(pane.id);
       if (!snapshot) {
@@ -375,15 +373,12 @@ async function readOutgoingTerminal(id: string, paneIds?: ReadonlySet<string>): 
           scene: terminal.scenes[pane.id],
           fullscreen: !!terminal.manualFullscreen[pane.id],
         });
-        throw atPrompt();
+        throw notReady();
       }
       return snapshot;
     }),
   );
-  const [terminals, draftTimestamp] = await Promise.all([
-    Promise.all(original.map(async (pane) => ({ ...pane, inputEpoch: await ptyInputEpoch(pane.sessionId) }))),
-    whole ? sessionDraftTimestamp(id) : undefined,
-  ]);
+  const draftTimestamp = whole ? await sessionDraftTimestamp(id) : undefined;
   // Startup can populate the directory while the terminal waits for its first prompt.
   const source = useWorkspaceStore.getState().tabs.find((tab) => tab.id === id);
   if (
@@ -431,7 +426,7 @@ async function readOutgoingTerminal(id: string, paneIds?: ReadonlySet<string>): 
         throw unavailable();
       }
       if (
-        original.some((pane) => {
+        terminals.some((pane) => {
           const latest = readTerminalHandoff(pane.paneId);
           return (
             !latest ||
@@ -621,7 +616,12 @@ function prepareOutgoingWindowTab(id: string) {
       await Promise.all(items.map((transfer) => transfer.validate()));
       const terminals = items.flatMap(({ payload }) =>
         terminalTabsInHandoff(payload).flatMap((tab) =>
-          tab.terminals.map((pane) => ({ id: pane.sessionId, inputEpoch: pane.inputEpoch, tabId: tab.id })),
+          tab.terminals.map((pane) => ({
+            id: pane.sessionId,
+            inputEpoch: pane.inputEpoch,
+            tabId: tab.id,
+            ...(pane.outputSequence === undefined ? {} : { outputSequence: pane.outputSequence }),
+          })),
         ),
       );
       if (terminals.length) await movePtySessions(label, terminals);

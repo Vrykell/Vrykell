@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::terminal::{debug, shell_integration};
 use crate::terminal::io_window::{OutputStats, ReaderWindow};
 use crate::terminal::scan::{ScanEvent, StreamScanner};
+use super::window_output::{PtyOutput, WindowOutput};
 
 /// How long a normal close waits for a session to exit before it is force-killed.
 const CLOSE_DEADLINE: std::time::Duration = std::time::Duration::from_millis(2000);
@@ -72,6 +73,7 @@ impl StreamDecoder {
 pub struct PtySession {
     window_label: String,
     workspace_tab: Option<String>,
+    window_output: WindowOutput,
     master: Box<dyn MasterPty + Send>,
     /// The PTY stdin writer has its own lock. A write blocks whenever the
     /// foreground program stops reading stdin, and that must never hold the
@@ -234,14 +236,6 @@ pub fn close_all_sessions<R: tauri::Runtime>(app: &AppHandle<R>) {
     }
     close_sessions(sessions, std::time::Instant::now() + CLOSE_ALL_DEADLINE);
     lock_unpoisoned(&app.state::<KillState>().0).clear();
-}
-
-#[derive(Clone, Serialize)]
-struct PtyOutput {
-    id: String,
-    events: Vec<ScanEvent>,
-    #[serde(rename = "inputEpoch")]
-    input_epoch: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -720,6 +714,7 @@ pub async fn pty_spawn(
         Arc::new(Mutex::new(PtySession {
             window_label: window_label.clone(),
             workspace_tab: None,
+            window_output: WindowOutput::default(),
             master,
             writer: Arc::new(Mutex::new(writer)),
             child,
@@ -910,11 +905,16 @@ fn flush_output(
     *pending_bytes = 0;
     let session = lock_unpoisoned(&app.state::<PtyState>().0).get(id).cloned();
     let session = session?;
-    let (window_label, input_epoch) = {
-        let session = lock_unpoisoned(&session);
-        (session.window_label.clone(), session.input_epoch.load(Ordering::Acquire))
+    let delivered = {
+        let mut session = lock_unpoisoned(&session);
+        let epoch = session.input_epoch.load(Ordering::Acquire);
+        let batch = session.window_output.batch(id.to_string(), events, epoch, std::time::Instant::now());
+        // Ownership and its output fence must be observed in the same order by both renderers.
+        let delivered = app.emit_to(&session.window_label, "pty-output", batch).is_ok();
+        if !delivered { session.closed.store(true, Ordering::Release); }
+        delivered
     };
-    if app.emit_to(&window_label, "pty-output", PtyOutput { id: id.to_string(), events, input_epoch }).is_err() {
+    if !delivered {
         // The window is gone: a session that can no longer reach any listener must be
         // terminated, not left running behind an id nobody owns.
         close_session_by_id(app, id);
@@ -986,10 +986,14 @@ fn write_session_guarded(session: &Arc<Mutex<PtySession>>, data: &[u8], expected
     let (writer, input_epoch, closed) = {
         let state = lock_unpoisoned(session);
         if owner.is_some_and(|label| label != state.window_label) { return Err("terminal belongs to another window".into()); }
-        state.input_pending.store(true, Ordering::Release);
         (state.writer.clone(), state.input_epoch.clone(), state.closed.clone())
     };
     let mut writer = lock_unpoisoned(&writer);
+    {
+        let state = lock_unpoisoned(session);
+        if owner.is_some_and(|label| label != state.window_label) { return Err("terminal belongs to another window".into()); }
+        state.input_pending.store(true, Ordering::Release);
+    }
     write_guarded_input(&mut **writer, data, &input_epoch, &closed, expected_epoch)
 }
 
@@ -1082,12 +1086,32 @@ pub struct PtyMove {
     id: String,
     input_epoch: u64,
     tab_id: String,
+    output_sequence: Option<u64>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PtyMoved {
+    id: String,
+    input_epoch: u64,
+    output: Vec<PtyOutput>,
+}
+
+/// Start bounded output retention for a terminal owned by the calling window.
+#[tauri::command]
+pub fn pty_prepare_window_move(state: State<'_, PtyState>, webview: tauri::Webview, id: String) -> Result<u64, String> {
+    let session = lock_unpoisoned(&state.0).get(&id).cloned().ok_or("Terminal closed")?;
+    let mut session = lock_unpoisoned(&session);
+    if session.window_label != webview.label() || session.closed.load(Ordering::Acquire) {
+        return Err("Terminal belongs to another window".into());
+    }
+    Ok(session.window_output.begin(std::time::Instant::now()))
 }
 
 /// Transfer a bounded set together, after checking the caller, destination, and foreground epochs.
 #[tauri::command]
-pub fn pty_move_to_window(
-    app: AppHandle, state: State<'_, PtyState>, webview: tauri::Webview, target: String, moves: Vec<PtyMove>,
+pub async fn pty_move_to_window(
+    app: AppHandle, webview: tauri::Webview, target: String, moves: Vec<PtyMove>,
 ) -> Result<(), String> {
     let source = webview.label();
     if (source != "main" && !source.starts_with("app-"))
@@ -1104,32 +1128,55 @@ pub fn pty_move_to_window(
             return Err("Invalid terminal window transfer size".into());
         }
     }
-    {
+    let source = source.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<PtyState>();
         let map = lock_unpoisoned(&state.0);
         if app.get_webview_window(&target).is_none() { return Err("Destination window closed".into()); }
-        move_pty_ownership(&map, source, &target, &moves)?;
-    }
-    let _ = app.emit_to(&target, "pty-moved", moves.into_iter().map(|item| item.id).collect::<Vec<_>>());
-    Ok(())
+        move_pty_ownership(&map, &source, &target, &moves, |packet| {
+            app.emit_to(&target, "pty-moved", packet).map_err(|error| error.to_string())
+        })
+    }).await.map_err(|error| error.to_string())?
 }
 
 fn move_pty_ownership(
     map: &HashMap<String, Arc<Mutex<PtySession>>>, source: &str, target: &str, moves: &[PtyMove],
+    deliver: impl FnOnce(Vec<PtyMoved>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut unique = std::collections::HashSet::new();
     let mut sessions = Vec::with_capacity(moves.len());
+    let mut packet = Vec::with_capacity(moves.len());
+    let mut total_bytes = 0;
+    let now = std::time::Instant::now();
     for item in moves {
         if !unique.insert(item.id.as_str()) { return Err("Duplicate terminal in transfer".into()); }
         let session = lock_unpoisoned(map.get(&item.id).ok_or("Terminal closed")?);
         if session.window_label != source || session.closed.load(Ordering::Acquire)
-            || session.input_epoch.load(Ordering::Acquire) != item.input_epoch || session.input_pending.load(Ordering::Acquire) {
+            || session.input_epoch.load(Ordering::Acquire) != item.input_epoch
+            || (item.output_sequence.is_none() && session.input_pending.load(Ordering::Acquire)) {
             return Err("The terminal changed during the move".into());
         }
+        let output = if let Some(sequence) = item.output_sequence {
+            let (bytes, output) = session.window_output.after(sequence, now)?;
+            total_bytes += bytes;
+            if total_bytes > 8 * 1024 * 1024 { return Err("Terminal output transfer is too large".into()); }
+            output
+        } else {
+            Vec::new()
+        };
+        packet.push(PtyMoved { id: item.id.clone(), input_epoch: item.input_epoch, output });
         sessions.push((session, &item.tab_id));
     }
+    // Never wait for a blocked input writer on the window thread. A write queued
+    // before the move rechecks its owner once the lock becomes available.
+    let writers: Vec<_> = sessions.iter().map(|(session, _)| session.writer.clone()).collect();
+    let _writer_guards = writers.iter().map(|writer| writer.try_lock().map_err(|_| "Terminal input is still being written"))
+        .collect::<Result<Vec<_>, _>>()?;
+    deliver(packet)?;
     for (mut session, tab_id) in sessions {
         session.window_label = target.to_owned();
         session.workspace_tab = Some(tab_id.to_owned());
+        session.window_output.finish();
     }
     Ok(())
 }
@@ -1714,6 +1761,7 @@ mod tests {
         let session = Arc::new(Mutex::new(PtySession {
             window_label: "main".into(),
             workspace_tab: None,
+            window_output: WindowOutput::default(),
             master,
             writer: Arc::new(Mutex::new(writer)),
             child,
@@ -1746,6 +1794,7 @@ mod tests {
         let session = Arc::new(Mutex::new(PtySession {
             window_label: "main".into(),
             workspace_tab: None,
+            window_output: WindowOutput::default(),
             master: pair.master,
             writer: Arc::new(Mutex::new(writer)),
             child,
@@ -1769,6 +1818,7 @@ mod tests {
             let session = Arc::new(Mutex::new(PtySession {
                 window_label: "main".into(),
                 workspace_tab: None,
+                window_output: WindowOutput::default(),
                 master,
                 writer: Arc::new(Mutex::new(writer)),
                 child,
@@ -1799,6 +1849,7 @@ mod tests {
             lock_unpoisoned(&state.0).insert(label.into(), Arc::new(Mutex::new(PtySession {
                 window_label: label.into(),
                 workspace_tab: None,
+                window_output: WindowOutput::default(),
                 master,
                 writer: Arc::new(Mutex::new(writer)),
                 child,
@@ -1827,19 +1878,21 @@ mod tests {
                 spawn_pty(80, 24, None, None, None, None).expect("spawn_pty");
             drop(reader);
             lock_unpoisoned(&state.0).insert(id.into(), Arc::new(Mutex::new(PtySession {
-                window_label: "main".into(), workspace_tab: None, master,
+                window_label: "main".into(), workspace_tab: None, window_output: WindowOutput::default(), master,
                 writer: Arc::new(Mutex::new(writer)), child,
                 input_pending: Arc::new(AtomicBool::new(false)),
                 input_epoch: Arc::new(AtomicU64::new(2)),
                 closed: Arc::new(AtomicBool::new(false)),
             })));
         }
-        let mut moves = [PtyMove { id: "first".into(), input_epoch: 2, tab_id: "tab".into() },
-            PtyMove { id: "second".into(), input_epoch: 1, tab_id: "tab".into() }];
-        let stale = move_pty_ownership(&lock_unpoisoned(&state.0), "main", "app-other", &moves);
+        let mut moves = [PtyMove { id: "first".into(), input_epoch: 2, tab_id: "tab".into(), output_sequence: None },
+            PtyMove { id: "second".into(), input_epoch: 1, tab_id: "tab".into(), output_sequence: None }];
+        let stale = move_pty_ownership(&lock_unpoisoned(&state.0), "main", "app-other", &moves, |_| Ok(()));
         let moved_before_retry = state.moved_tabs_in_other_windows("main");
         moves[1].input_epoch = 2;
-        let accepted = move_pty_ownership(&lock_unpoisoned(&state.0), "main", "app-other", &moves);
+        let undelivered = move_pty_ownership(&lock_unpoisoned(&state.0), "main", "app-other", &moves, |_| Err("Destination closed".into()));
+        assert!(undelivered.is_err() && state.moved_tabs_in_other_windows("main").is_empty());
+        let accepted = move_pty_ownership(&lock_unpoisoned(&state.0), "main", "app-other", &moves, |_| Ok(()));
         let source = take_window_sessions(&state, &kill, "main");
         let destination = take_window_sessions(&state, &kill, "app-other");
         let counts = (source.len(), destination.len());
@@ -1867,6 +1920,7 @@ mod tests {
             sessions.push(Arc::new(Mutex::new(PtySession {
                 window_label: "main".into(),
                 workspace_tab: None,
+                window_output: WindowOutput::default(),
                 master: pair.master, writer: Arc::new(Mutex::new(writer)), child,
                 input_pending: Arc::new(AtomicBool::new(false)), input_epoch: Arc::new(AtomicU64::new(0)), closed: Arc::new(AtomicBool::new(false)),
             })));
@@ -1959,6 +2013,7 @@ mod tests {
         let session = Arc::new(Mutex::new(PtySession {
             window_label: "main".into(),
             workspace_tab: None,
+            window_output: WindowOutput::default(),
             master: pair.master,
             writer: Arc::new(Mutex::new(writer)),
             child,
@@ -2189,7 +2244,7 @@ mod cmd_interaction_tests {
         command.args(["/d", "/c", "exit", "7"]);
         let child = pair.slave.spawn_command(command).unwrap();
         let writer = pair.master.take_writer().unwrap();
-        let session = Arc::new(Mutex::new(PtySession { window_label: "main".into(), workspace_tab: None, master: pair.master, writer: Arc::new(Mutex::new(writer)), child, input_pending: Arc::new(AtomicBool::new(false)), input_epoch: Arc::new(AtomicU64::new(0)), closed: Arc::new(AtomicBool::new(false)) }));
+        let session = Arc::new(Mutex::new(PtySession { window_label: "main".into(), workspace_tab: None, window_output: WindowOutput::default(), master: pair.master, writer: Arc::new(Mutex::new(writer)), child, input_pending: Arc::new(AtomicBool::new(false)), input_epoch: Arc::new(AtomicU64::new(0)), closed: Arc::new(AtomicBool::new(false)) }));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !session_has_exited(&session) && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(20));

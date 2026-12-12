@@ -30,7 +30,6 @@ const block = z.object({
   command: z.string(),
   cwd: z.string().max(8192).optional(),
   gitBranch: z.string().max(4096).optional(),
-  status: z.enum(['done', 'interrupted']),
   exitCode: z.number().nullable(),
   startedAt: z.number().nullable(),
   endedAt: z.number().nullable(),
@@ -41,6 +40,37 @@ const block = z.object({
   outputRaw: z.string(),
   linesTruncated: z.number(),
 });
+const buffer = z.object({
+  cols: z.number().int().min(1).max(2000),
+  rows: z.number().int().min(1).max(1000),
+  contents: z.string().max(2 * 1024 * 1024),
+  nativeInput: z.boolean(),
+});
+const screen = z
+  .object({
+    scene: z.enum(['classic', 'blockList', 'altScreen']),
+    preAltScene: z.enum(['classic', 'blockList']),
+    blockMode: z.boolean(),
+    promptReady: z.boolean(),
+    fullscreen: z.boolean(),
+    programTitle: z.string().max(320),
+    main: buffer.optional(),
+    running: z
+      .object({
+        block: block.extend({ status: z.literal('executing') }),
+        buffer,
+        commandEcho: z.string().nullable(),
+        echoPrefixConsumed: z.boolean(),
+        consumeEchoTerminator: z.boolean(),
+        commandFromUi: z.boolean(),
+      })
+      .optional(),
+  })
+  .refine(({ scene, blockMode, main, running, fullscreen }) => {
+    if (scene === 'blockList') return blockMode && !!running && !main;
+    if (!main || fullscreen) return false;
+    return scene === 'altScreen' ? blockMode : !running;
+  });
 const terminalHandoff = z.object({
   version: z.literal(1),
   id: reference,
@@ -52,22 +82,30 @@ const terminalHandoff = z.object({
   titleSource: z.enum(['ai', 'command', 'message', 'manual']).optional(),
   terminals: z
     .array(
-      z.object({
-        paneId: reference,
-        sessionId: z.string().min(1).max(64),
-        inputEpoch: z.number().int().nonnegative(),
-        cwd: z.string().max(8192).optional(),
-        shell: z.string().max(64).optional(),
-        draft: z
-          .object({
-            text: z.string().max(MAX_TEXT),
-            aiMode: z.boolean(),
-            commandDraft: z.string().max(MAX_TEXT).optional(),
-            aiDraft: z.string().max(MAX_TEXT).optional(),
-          })
-          .optional(),
-        blocks: z.array(block).max(5000),
-      }),
+      z
+        .object({
+          paneId: reference,
+          sessionId: z.string().min(1).max(64),
+          inputEpoch: z.number().int().nonnegative(),
+          outputSequence: z.number().int().nonnegative().optional(),
+          screen: screen.optional(),
+          cwd: z.string().max(8192).optional(),
+          shell: z.string().max(64).optional(),
+          draft: z
+            .object({
+              text: z.string().max(MAX_TEXT),
+              aiMode: z.boolean(),
+              commandDraft: z.string().max(MAX_TEXT).optional(),
+              aiDraft: z.string().max(MAX_TEXT).optional(),
+            })
+            .optional(),
+          blocks: z.array(block.extend({ status: z.enum(['done', 'interrupted']) })).max(5000),
+        })
+        .refine(
+          (pane) =>
+            !!pane.screen === (pane.outputSequence !== undefined) &&
+            !pane.blocks.some((block) => block.id === pane.screen?.running?.block.id),
+        ),
     )
     .min(1)
     .max(4),

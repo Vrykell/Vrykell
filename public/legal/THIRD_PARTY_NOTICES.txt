@@ -693,9 +693,9 @@ Notice file: LICENSE-MIT
 License text reference: license-text-30fefc3a7d6a0041
 
 ==============================================================================
-crate:cookie@0.18.1
+crate:cookie@0.18.3
 License expression: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/cookie/0.18.1/download
+Source: https://crates.io/api/v1/crates/cookie/0.18.3/download
 Notice file: LICENSE-APACHE
 License text reference: license-text-7db0bcff78e7e77f
 Notice file: LICENSE-MIT
@@ -1314,9 +1314,9 @@ Notice file: LICENSE-MIT
 License text reference: license-text-c9067b1cc20b89f5
 
 ==============================================================================
-crate:form_urlencoded@1.2.2
+crate:form_urlencoded@1.2.3
 License expression: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/form_urlencoded/1.2.2/download
+Source: https://crates.io/api/v1/crates/form_urlencoded/1.2.3/download
 Notice file: LICENSE-APACHE
 License text reference: license-text-769f80b5bcb42ed0
 Notice file: LICENSE-MIT
@@ -2017,9 +2017,9 @@ Notice file: LICENSE-MIT
 License text reference: license-text-84e1bbfebd74e419
 
 ==============================================================================
-crate:libz-sys@1.1.31
+crate:libz-sys@1.1.33
 License expression: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/libz-sys/1.1.31/download
+Source: https://crates.io/api/v1/crates/libz-sys/1.1.33/download
 Notice file: LICENSE-APACHE
 License text reference: license-text-769f80b5bcb42ed0
 Notice file: LICENSE-MIT
@@ -2698,9 +2698,9 @@ Notice file: LICENSE-MIT
 License text reference: license-text-05fa1ba3228aab8d
 
 ==============================================================================
-crate:quinn-udp@0.5.15
+crate:quinn-udp@0.5.16
 License expression: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/quinn-udp/0.5.15/download
+Source: https://crates.io/api/v1/crates/quinn-udp/0.5.16/download
 Notice file: LICENSE-APACHE
 License text reference: license-text-43070e2d4e532684
 Notice file: LICENSE-MIT
@@ -3062,9 +3062,9 @@ Notice file: LICENSE-MIT
 License text reference: license-text-30fefc3a7d6a0041
 
 ==============================================================================
-crate:serde_json@1.0.151
+crate:serde_json@1.0.157
 License expression: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/serde_json/1.0.151/download
+Source: https://crates.io/api/v1/crates/serde_json/1.0.157/download
 Notice file: LICENSE-APACHE
 License text reference: license-text-95bd3988beee069f
 Notice file: LICENSE-MIT
@@ -4018,9 +4018,9 @@ Notice file: LICENSE.txt
 License text reference: license-text-a1fff344297822d3
 
 ==============================================================================
-crate:url@2.5.8
+crate:url@2.5.9
 License expression: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/url/2.5.8/download
+Source: https://crates.io/api/v1/crates/url/2.5.9/download
 Notice file: LICENSE-APACHE
 License text reference: license-text-769f80b5bcb42ed0
 Notice file: LICENSE-MIT
@@ -4487,6 +4487,15 @@ License text reference: license-text-d9a1b1e30d633d57
 crate:windows-sys@0.48.0
 License expression: MIT OR Apache-2.0
 Source: https://crates.io/api/v1/crates/windows-sys/0.48.0/download
+Notice file: license-apache-2.0
+License text reference: license-text-72de958052e494b0
+Notice file: license-mit
+License text reference: license-text-d9a1b1e30d633d57
+
+==============================================================================
+crate:windows-sys@0.52.0
+License expression: MIT OR Apache-2.0
+Source: https://crates.io/api/v1/crates/windows-sys/0.52.0/download
 Notice file: license-apache-2.0
 License text reference: license-text-72de958052e494b0
 Notice file: license-mit
@@ -5012,23 +5021,23 @@ Notice file: LICENSE.spdx
 License text reference: license-text-7c667b0cf9860e6a
 
 ==============================================================================
-npm:@tauri-apps/plugin-clipboard-manager@2.3.3
+npm:@tauri-apps/plugin-clipboard-manager@2.5.0
 License expression: MIT OR Apache-2.0
-Source: https://www.npmjs.com/package/@tauri-apps/plugin-clipboard-manager/v/2.3.3
+Source: https://www.npmjs.com/package/@tauri-apps/plugin-clipboard-manager/v/2.5.0
 Notice file: LICENSE.spdx
 License text reference: license-text-eb8a6c84630461b3
 
 ==============================================================================
-npm:@tauri-apps/plugin-dialog@2.7.2
+npm:@tauri-apps/plugin-dialog@2.8.4
 License expression: MIT OR Apache-2.0
-Source: https://www.npmjs.com/package/@tauri-apps/plugin-dialog/v/2.7.2
+Source: https://www.npmjs.com/package/@tauri-apps/plugin-dialog/v/2.8.4
 Notice file: LICENSE.spdx
 License text reference: license-text-eb8a6c84630461b3
 
 ==============================================================================
-npm:@tauri-apps/plugin-opener@2.5.4
+npm:@tauri-apps/plugin-opener@2.7.2
 License expression: MIT OR Apache-2.0
-Source: https://www.npmjs.com/package/@tauri-apps/plugin-opener/v/2.5.4
+Source: https://www.npmjs.com/package/@tauri-apps/plugin-opener/v/2.7.2
 Notice file: LICENSE.spdx
 License text reference: license-text-eb8a6c84630461b3
 
@@ -5073,6 +5082,14 @@ License expression: MIT
 Source: https://www.npmjs.com/package/@xterm/addon-fit/v/0.12.0-beta.311
 Notice file: LICENSE
 License text reference: license-text-c434897a5a6c56ce
+
+==============================================================================
+npm:@xterm/addon-serialize@0.15.0-beta.310
+License expression: MIT
+Source: https://www.npmjs.com/package/@xterm/addon-serialize/v/0.15.0-beta.310
+Original notice: https://github.com/xtermjs/xterm.js/blob/991857a1b1cacf06f9531ba74a6e927a7a6398bb/LICENSE
+Notice file: terminal-serialization-MIT.txt
+License text reference: license-text-3474bccef5e42b23
 
 ==============================================================================
 npm:@xterm/addon-web-links@0.13.0-beta.310
