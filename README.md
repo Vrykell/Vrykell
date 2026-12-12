@@ -47,6 +47,8 @@ The terminal supports three working states:
 | Classic terminal | Work with a continuous terminal screen, including shells without block integration. |
 | Full-screen interaction | Use an interactive editor, pager or monitor, then return to the previous view when it exits. |
 
+Drag a terminal tab out of the tab strip to watch a long build in a separate window. Drag it back onto another window’s tab strip to bring the session back. The process keeps running, and output produced during the move follows the tab.
+
 History suggestions and local path completion work without a model key. Tab completion combines built-in candidates, supported shell completion and paths in the current local or SSH directory, including quoted paths and names with spaces. Optional AI completion uses your configured model when local suggestions are unavailable. History can be searched, grouped and saved as favorites.
 
 <a href="docs/images/feature-completion-en.png"><img src="docs/images/feature-completion-en.png" width="1600" alt="Command blocks retaining execution context, with history suggestions and completion controls" /></a>
