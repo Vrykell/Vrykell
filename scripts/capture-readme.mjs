@@ -385,6 +385,7 @@ async function scene(locale, remote = false) {
     document.documentElement.style.clipPath = `inset(0 round ${radius})`;
   });
   await expect(page.locator('.terminal-pane:visible').first()).toBeVisible();
+  await expect(page.locator('[data-terminal-input]:visible').first()).toBeVisible({ timeout: 20000 });
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (command, args, ...rest) => {
@@ -798,7 +799,7 @@ export function rememberCommand(
       const input = page.locator('[data-terminal-input]:visible');
       await input.fill('npm run t');
       await expect(page.locator('.command-completion-suffix:visible')).toContainText('est -- src/session.test.ts');
-      await page.getByRole('button', { name: locale === 'zh' ? '补全快捷键' : 'Completion shortcuts', exact: true }).click();
+      await expect(page.getByRole('option', { name: 'npm run test -- --watch', exact: true })).toBeVisible();
       await shot('feature-completion');
       await page.keyboard.press('Escape');
     }
