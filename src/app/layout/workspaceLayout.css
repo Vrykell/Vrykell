@@ -624,6 +624,49 @@ button.workspace-sidebar-toggle.icon-button:focus-visible {
   min-height: 0;
   overflow: auto;
 }
+.workspace-primary:has(.pane-toolbar) > .workspace-context-bar,
+.workspace-layout[data-hide-context] .pane-toolbar,
+.pane-toolbar .terminal-secondary-actions {
+  display: none;
+}
+.pane-toolbar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 30px;
+  min-width: 0;
+  gap: 2px;
+  padding: 0 6px 0 12px;
+  background: var(--workspace-content-surface);
+  color: var(--text-muted);
+  --control-size: 26px;
+  --workspace-toolbar-icon-size: 16px;
+  --icon-color: currentColor;
+}
+.unified-pane:is([data-focused], :hover, :focus-within) > .pane-toolbar {
+  color: var(--embedded-toolbar-icon-color);
+}
+.pane-toolbar > span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.pane-action-slot {
+  min-width: 0;
+  display: flex;
+}
+.pane-action-slot > .folder-actions {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0;
+}
+.pane-toolbar .terminal-tab-search {
+  height: 26px;
+  min-height: 26px;
+}
 .unified-resource-actions {
   display: flex;
   align-items: center;

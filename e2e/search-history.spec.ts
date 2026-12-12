@@ -88,6 +88,10 @@ test.describe('Command history (↑/↓ navigation)', () => {
       await expect(page.locator('.command-block-command').filter({ hasText: command })).toBeVisible();
     }
     await input.fill('git st');
+    const suggestions = page.getByRole('listbox', { name: '命令补全候选' });
+    await expect(suggestions.getByRole('option', { name: 'git status' })).toBeVisible();
+    await input.press('Escape');
+    await expect(suggestions).toHaveCount(0);
     await input.press('ArrowUp');
     await expect(input).toHaveValue('git status');
     await input.press('ArrowDown');

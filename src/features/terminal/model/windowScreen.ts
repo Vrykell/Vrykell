@@ -23,6 +23,7 @@ export interface WindowTerminalScreen {
   preAltScene: 'classic' | 'blockList';
   blockMode: boolean;
   promptReady: boolean;
+  classicPrompt?: { rowOffset: number; column: number };
   fullscreen: boolean;
   programTitle: string;
   main?: WindowTerminalBuffer;

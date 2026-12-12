@@ -149,7 +149,7 @@
   min-width: 0;
   height: 28px;
   padding-block: 0;
-  padding-inline: 6px 2px;
+  padding-inline: 6px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -157,6 +157,9 @@
   font: var(--fs-label)/calc(20px * var(--ui-font-scale)) var(--font-ui);
   cursor: pointer;
   touch-action: none;
+}
+.folder-tab-content:has(> button.icon-button[data-no-drag]) > button[role='tab'] {
+  padding-inline: 4px;
 }
 .folder-tab-content > button[role='tab']:focus-visible:not([data-pointer-focus]) {
   outline: 1px solid var(--border-strong);
@@ -193,6 +196,9 @@
 @container workspace-tab (max-width: 92px) {
   .folder-tab[data-active='false'] > .folder-tab-content > button.icon-button[data-no-drag] {
     display: none;
+  }
+  .folder-tab[data-active='false'] > .folder-tab-content > button[role='tab'] {
+    padding-inline: 6px;
   }
 }
 .folder-tab-preview {

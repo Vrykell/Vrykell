@@ -38,9 +38,13 @@ export function ptyWrite(id: string, data: string, expectedEpoch?: number): Prom
   return invoke('pty_write', { id, data, ...(expectedEpoch === undefined ? {} : { expectedEpoch }) });
 }
 
+export function observedPtyInputEpoch(id: string): number | undefined {
+  return observedInputEpochs.get(id);
+}
+
 /** Bind pasted input to the native foreground boundary before awaiting clipboard or confirmation. */
 export async function ptyInputEpoch(id: string): Promise<number> {
-  const observed = observedInputEpochs.get(id);
+  const observed = observedPtyInputEpoch(id);
   if (observed === undefined) throw new Error('terminal input target changed');
   const current = await invoke<number>('pty_input_epoch', { id });
   if (current !== observed) throw new Error('terminal input target changed');

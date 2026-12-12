@@ -27,6 +27,7 @@ import {
   ptyResize,
   ptyClose,
   ptyInputEpoch,
+  observedPtyInputEpoch,
   preparePtyWindowMove,
   onPtyOutput,
   onPtyExit,
@@ -77,6 +78,7 @@ import { isLayoutResizeDragActive, onLayoutResizeDragEnd } from '@ui/layout/layo
 import { incomingTerminalHandoff, registerTerminalHandoff } from '../services/windowHandoff';
 import { useInputStore } from '../stores/input';
 import { drainWindowBuffers, loadWindowBufferSerializer, restoreWindowBuffer } from '../model/windowScreen';
+import { useClassicTerminalSuggestions } from './useClassicTerminalSuggestions';
 
 /** Live session references shared across development reloads. */
 interface SessionRegistry {
@@ -190,6 +192,13 @@ export function useTerminalSession(
   const [sshAuthenticated, setSshAuthenticated] = useState(false);
   const [sshLog, setSshLog] = useState<SshLogEntry[]>([]);
   const [frame, setFrame] = useState<TerminalFrame | null>(null);
+  const {
+    attach: attachClassicPrompt,
+    input: classicInput,
+    handleKey: classicKey,
+    menu: classicMenu,
+    anchor: classicAnchor,
+  } = useClassicTerminalSuggestions(paneId);
   const closeSessionRef = useRef<() => Promise<void>>(async () => {});
   const closeSession = useCallback(() => closeSessionRef.current(), []);
   const [retry, setRetry] = useState<{
@@ -403,6 +412,20 @@ export function useTerminalSession(
     if (integrationDisabled && spec?.openMode === 'block')
       terminalDebug('terminal-open-mode-fallback', { paneId, reason: 'integration-disabled' });
     const blockEnabled = openMode === 'block';
+    const classicPrompt =
+      !blockEnabled && spec?.kind === 'local' && spec.shellType !== 'cmd' && term.parser
+        ? attachClassicPrompt(term, (input) => {
+            if (!sessionId || stopped || disposed) return false;
+            const id = sessionId;
+            const epoch = observedPtyInputEpoch(id);
+            if (epoch === undefined) return false;
+            void writeTerminalInput(id, input, undefined, {
+              epoch,
+              isCurrent: () => sessionId === id && !disposed && !stopped && observedPtyInputEpoch(id) === epoch,
+            }).catch(() => {});
+            return true;
+          })
+        : undefined;
     // Block mode injects shell integration, which reports the command line through OSC 133;E.
     // Waiting for that marker keeps the visible command authoritative and prevents a late prompt
     // from closing an eager block.
@@ -662,6 +685,7 @@ export function useTerminalSession(
             outputSequence: applied,
             screen: {
               ...controller.windowState,
+              classicPrompt: classicPrompt?.snapshot(),
               promptReady,
               fullscreen: !!useTerminalStore.getState().manualFullscreen[paneId],
               main: main && serialize(main),
@@ -894,6 +918,7 @@ export function useTerminalSession(
             controller.restoreWindowState(adoptedScreen, adoption.cwd),
             adoptedScreen.main && restoreWindowBuffer(term, adoptedScreen.main),
           ]);
+          if (adoptedScreen.classicPrompt) classicPrompt?.restore(adoptedScreen.classicPrompt);
           if (adoptedScreen.fullscreen) useTerminalStore.getState().setManualFullscreen(paneId, true);
         }
         if (disposed || stopped) throw new Error('Terminal window adoption was interrupted');
@@ -1031,6 +1056,11 @@ export function useTerminalSession(
     // In the block list, End stays with the input bar (its global listener handles it) and must
     // not reach the PTY, where xterm would send \x1b[F.
     term.attachCustomKeyEventHandler((e) => {
+      if (classicPrompt && classicKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
       // Copy and paste stay in the terminal: Ctrl+C copies when there is a selection (otherwise
       // it remains the PTY interrupt) and Ctrl+V pastes; Ctrl+Shift+C/V do the same.
       if (e.type === 'keydown' && (e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -1088,6 +1118,7 @@ export function useTerminalSession(
     });
     const dataSub = term.onData((data) => {
       if (sessionId && !stopped) {
+        if (classicPrompt) classicInput(data);
         const inputScene = currentScene;
         // The latest key owns the paint latency: an earlier key still waiting must not
         // hide how long the key the user just pressed takes to reach the screen.
@@ -1429,6 +1460,7 @@ export function useTerminalSession(
       clearTimeout(startupTimer);
       clearTimeout(idleFallbackTimer);
       frameSub?.dispose();
+      classicPrompt?.dispose();
       cancelAnimationFrame(frameRaf);
       dataSub.dispose();
       inputRenderSub?.dispose();
@@ -1458,7 +1490,19 @@ export function useTerminalSession(
       term.dispose();
       traceStartup('effect-disposed');
     };
-  }, [paneId, attempt]);
+  }, [paneId, attempt, attachClassicPrompt, classicInput, classicKey]);
 
-  return { ref: containerRef, closeSession, reconnect, stopReconnect, retry, status, frame, sshAuthenticated, sshLog };
+  return {
+    ref: containerRef,
+    closeSession,
+    reconnect,
+    stopReconnect,
+    retry,
+    status,
+    frame,
+    sshAuthenticated,
+    sshLog,
+    classicMenu,
+    classicAnchor,
+  };
 }

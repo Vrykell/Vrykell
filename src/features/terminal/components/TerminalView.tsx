@@ -514,7 +514,7 @@ function TerminalPane(props: {
 
   return (
     <SplitPaneSurface
-      inner={inner}
+      inner={{ left: false, right: false, top: false, bottom: false }}
       data-testid={`pane-${terminal.id}`}
       className="terminal-pane"
       data-focused={focused ? 'true' : 'false'}

@@ -15,6 +15,35 @@ test.beforeEach(async ({ page }) => {
  * is no longer rendered.
  */
 test.describe('window splitting (binary split tree + placement selection)', () => {
+  test('pane tools follow focus across nested splits and return to the single session header', async ({ page }, testInfo) => {
+    const context = page.getByTestId('workspace-context-bar');
+    const bars = page.getByTestId('pane-toolbar');
+    await expect(context).toBeVisible();
+    await page.keyboard.press('Meta+d');
+    await pickPlacementZone(page, focusedPane(page), 'top');
+    await expect(bars).toHaveCount(2);
+    await page.keyboard.press('Meta+d');
+    await pickPlacementZone(page, focusedPane(page), 'right');
+    await expect(bars).toHaveCount(3);
+    await expect(context).toBeHidden();
+    for (const width of [1450, 800]) {
+      await page.setViewportSize({ width, height: 880 });
+      for (const bar of await bars.all()) {
+        await bar.locator('span').first().click();
+        await expect(bar.getByTestId('tab-search-toggle')).toBeVisible();
+        await expect(bar).toHaveCSS('height', '30px');
+      }
+      await page.screenshot({ path: testInfo.outputPath(`panes-${width}.png`) });
+    }
+    await bars.first().getByRole('button', { name: '窗格操作' }).click();
+    await expect(page.getByRole('menuitem', { name: 'ACP' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Meta+t');
+    await expect(context).toBeVisible();
+    await expect(bars).toHaveCount(0);
+    await expect(page.getByTestId('tab-history-btn')).toBeVisible();
+  });
+
   test('horizontal panes retain usable width after divider dragging and sidebar resize', async ({ page }) => {
     await page.keyboard.press('Meta+d');
     await pickPlacementZone(page, focusedPane(page), 'right');
@@ -23,6 +52,9 @@ test.describe('window splitting (binary split tree + placement selection)', () =
     const main = (await page.locator('main').boundingBox())!;
     await page.mouse.move(rect.x + rect.width / 2, rect.y + 100);
     await page.mouse.down();
+    await expect(divider).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    expect(rect.width).toBe(6);
+    expect(await divider.evaluate((element) => getComputedStyle(element, '::before').width)).toBe('2px');
     await page.mouse.move(main.x + 5, rect.y + 100, { steps: 8 });
     await page.mouse.up();
     const checkWidths = async () => {

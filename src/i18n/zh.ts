@@ -1523,6 +1523,7 @@ const zh: Record<string, string> = {
   'Smart session titles': '智能会话标题',
   'Title model': '标题模型',
   'Command completion': '命令自动补全',
+  'Command suggestions': '命令补全候选',
   'Completion debounce': '补全防抖',
   'Completion model': '补全模型',
   'Tool permissions': '工具权限',

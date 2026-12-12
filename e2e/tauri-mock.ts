@@ -1124,6 +1124,8 @@ export async function setupTauriMock(page: Page | BrowserContext, opts: TauriMoc
             case 'pty_write': {
               if (args.expectedEpoch !== undefined && args.expectedEpoch !== inputEpoch) throw new Error('terminal input target changed');
               writes.push(args.data as string);
+              // Focus reports are consumed by the host. Echoing them would move the prompt to a tab stop.
+              if (args.data === '\x1b[I' || args.data === '\x1b[O') return undefined;
               // Fake shell plus OSC 133 shell integration
               const chunks = emitOsc133(args.data as string);
               const data = chunks.length > 0 ? chunks.join('') : (args.data as string);
