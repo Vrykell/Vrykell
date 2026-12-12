@@ -1,6 +1,7 @@
 import { forwardRef, useRef, type ComponentPropsWithoutRef } from 'react';
 import { beginLayoutResizeDrag, endLayoutResizeDrag } from '@ui/layout/layoutResizeDrag';
 import { t } from '@i18n';
+import './SplitPane.css';
 
 import type { PaneRect, PaneEdges } from '@core/paneLayout';
 export type { PaneRect, PaneEdges } from '@core/paneLayout';
@@ -103,17 +104,10 @@ export function SplitDivider({
         document.addEventListener('mousemove', move);
         document.addEventListener('mouseup', up);
       }}
-      onMouseEnter={(event) => {
-        event.currentTarget.style.background = 'var(--accent-bg)';
-      }}
-      onMouseLeave={(event) => {
-        event.currentTarget.style.background = 'transparent';
-      }}
       style={{
         position: 'absolute',
         zIndex: 5,
         cursor: row ? 'col-resize' : 'row-resize',
-        transition: 'background 0.12s ease',
         left: `${rect.x * 100}%`,
         top: `${rect.y * 100}%`,
         width: row ? thickness : `${rect.w * 100}%`,

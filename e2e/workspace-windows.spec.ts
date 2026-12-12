@@ -286,6 +286,9 @@ for (const returnWhileHeld of [true, false]) {
     await page.mouse.move(client.x, 125);
     const provisional = await popup;
     const closed = provisional.waitForEvent('close');
+    const second = bar(page).getByRole('tab', { name: /未命名 2/ });
+    await expect(second).toHaveAttribute('aria-selected', 'true');
+    await expect(editor(page).locator('.view-lines')).not.toContainText('Unsaved content follows the tab.');
     const ops = () => page.evaluate(() => (window as unknown as { __WINDOW_OPS__: { command: string }[] }).__WINDOW_OPS__);
     await expect.poll(async () => (await ops()).some((row) => row.command === 'plugin:window|show')).toBe(true);
     const move = (action: 'sample' | 'release') =>
@@ -300,6 +303,8 @@ for (const returnWhileHeld of [true, false]) {
       );
     if (returnWhileHeld) {
       await move('sample');
+      await expect(second).toHaveAttribute('aria-selected', 'false');
+      await expect(editor(page).locator('.view-lines')).toContainText('Unsaved content follows the tab.');
       await expect.poll(async () => (await ops()).filter((row) => row.command === 'plugin:window|hide').length).toBe(1);
       await expect(page.locator('[data-reorder-preview="item"]')).toContainText('未命名 1');
       await page.evaluate(() => {

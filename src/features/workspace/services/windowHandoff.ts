@@ -159,16 +159,48 @@ interface TabGesture {
   grip?: TabDragGrip;
   prepared?: ReturnType<typeof prepareOutgoingWindowTab>;
   sourceReorder?: ReturnType<typeof startHeldListReorder>;
+  sourceSelection?: { original: string; neighbor: string };
   toDesktop?: (point: DesktopPoint) => DesktopPoint;
   latest: DesktopPoint;
 }
 let tabGesture: TabGesture | undefined;
+
+function selectRemainingTab(active: TabGesture) {
+  if (active.sourceSelection) return;
+  const snapshot = useWorkbenchStore.getState().snapshot;
+  const scope = findTab(active.id)?.scope ?? findGroup(active.id)?.scope;
+  if (!scope) return;
+  const original = snapshot.selected[scope];
+  const tabs = snapshot.tabs.filter((tab) => tab.scope === scope);
+  const moving = (tab: WorkspaceContainer) => tab.id === active.id || tab.groupId === active.id;
+  const index = tabs.findIndex((tab) => tab.id === original && moving(tab));
+  if (!original || index < 0) return;
+  const neighbor =
+    tabs.slice(index + 1).find((tab) => !moving(tab)) ??
+    tabs
+      .slice(0, index)
+      .reverse()
+      .find((tab) => !moving(tab));
+  if (!neighbor) return;
+  active.sourceSelection = { original, neighbor: neighbor.id };
+  activateContainer(neighbor.id, false);
+}
+
+function restoreSourceTab(active: TabGesture) {
+  const selection = active.sourceSelection;
+  active.sourceSelection = undefined;
+  if (!selection) return;
+  const original = findTab(selection.original);
+  if (original && useWorkbenchStore.getState().snapshot.selected[original.scope] === selection.neighbor)
+    activateContainer(original.id, false);
+}
 
 const clearTabGesture = (active: TabGesture) => {
   active.tracking.cancel();
   active.visits.leave();
   active.sourceReorder?.cancel();
   if (tabGesture === active) {
+    restoreSourceTab(active);
     useListReorder.setState({ externalDragSourceId: null });
     tabGesture = undefined;
     discardWarmedWorkspace(true);
@@ -177,6 +209,7 @@ const clearTabGesture = (active: TabGesture) => {
 };
 
 function reopenSourceStrip(active: TabGesture, point: DesktopPoint, grabRatio?: number) {
+  restoreSourceTab(active);
   if (active.detaching) concealDetachedWorkspacePreview();
   active.detaching = false;
   document.documentElement.removeAttribute('data-workspace-drag-outside');
@@ -187,7 +220,10 @@ function reopenSourceStrip(active: TabGesture, point: DesktopPoint, grabRatio?: 
 
 function showMovingTab(active: TabGesture, point: DesktopPoint) {
   active.prepared ??= prepareOutgoingWindowTab(active.id);
-  if (active.prepared) showDetachedWorkspaceAt(point, active.grip, active.prepared.payload);
+  if (active.prepared) {
+    selectRemainingTab(active);
+    showDetachedWorkspaceAt(point, active.grip, active.prepared.payload);
+  }
 }
 
 export const trackDetachedWorkspaceTab: TrackWindowTabDrag = (id, event) => {
@@ -217,6 +253,7 @@ export const trackDetachedWorkspaceTab: TrackWindowTabDrag = (id, event) => {
           concealDetachedWorkspacePreview();
         }
         active.visits.enter(target, active.prepared);
+        if (target) selectRemainingTab(active);
       },
       (point, outside, client, sourceStrip) => {
         if (client && sourceStrip) {
@@ -290,6 +327,7 @@ export const trackDetachedWorkspaceTab: TrackWindowTabDrag = (id, event) => {
   if (tabGesture.tracking.observedNative()) return;
   const startingDetach = event.detaching && !tabGesture.detaching;
   if (!event.detaching && tabGesture.detaching) {
+    restoreSourceTab(tabGesture);
     concealDetachedWorkspacePreview();
     document.documentElement.removeAttribute('data-workspace-drag-outside');
   }

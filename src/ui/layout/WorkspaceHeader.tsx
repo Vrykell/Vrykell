@@ -1,6 +1,20 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+const PaneActions = createContext<HTMLElement | null>(null);
+const PaneSlot = createContext<((element: HTMLDivElement | null) => void) | undefined>(undefined);
+const ActiveActions = createContext<HTMLElement | null>(null);
+export const WorkspaceHeaderActive = createContext<boolean | undefined>(undefined);
+
+export function PaneActionSlot() {
+  return <div className="pane-action-slot" ref={useContext(PaneSlot)} />;
+}
+
+export function WorkspaceActions({ children }: { children: ReactNode }) {
+  const target = useContext(ActiveActions);
+  return target ? createPortal(children, target) : children;
+}
+
 const HeaderTarget = createContext<{ target: HTMLElement | null; setTarget: (element: HTMLDivElement | null) => void } | undefined>(
   undefined,
 );
@@ -9,7 +23,14 @@ const HeaderTarget = createContext<{ target: HTMLElement | null; setTarget: (ele
 export function WorkspaceHeaderProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const value = useMemo(() => ({ target, setTarget }), [target]);
-  return <HeaderTarget.Provider value={value}>{children}</HeaderTarget.Provider>;
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  return (
+    <PaneSlot.Provider value={setActions}>
+      <PaneActions.Provider value={actions}>
+        <HeaderTarget.Provider value={value}>{children}</HeaderTarget.Provider>
+      </PaneActions.Provider>
+    </PaneSlot.Provider>
+  );
 }
 
 export function WorkspaceHeaderSlot({ visible = true }: { visible?: boolean }) {
@@ -27,12 +48,18 @@ export function WorkspaceHeaderSlot({ visible = true }: { visible?: boolean }) {
 export function WorkspaceHeaderScope({ enabled, target, children }: { enabled: boolean; target: HTMLElement | null; children: ReactNode }) {
   const parent = useContext(HeaderTarget);
   const value = useMemo(() => (enabled ? { target, setTarget: () => {} } : parent), [enabled, parent, target]);
-  return <HeaderTarget.Provider value={value}>{children}</HeaderTarget.Provider>;
+  const actions = useContext(PaneActions);
+  return (
+    <PaneActions.Provider value={enabled ? null : actions}>
+      <HeaderTarget.Provider value={value}>{children}</HeaderTarget.Provider>
+    </PaneActions.Provider>
+  );
 }
 
 export default function WorkspaceHeader({ active = true, children }: { active?: boolean; children: ReactNode }) {
   const context = useContext(HeaderTarget);
   const target = context?.target;
+  const actions = useContext(PaneActions);
   const [parking, setParking] = useState<HTMLDivElement | null>(null);
   const [host] = useState(() => {
     const element = document.createElement('div');
@@ -51,7 +78,12 @@ export default function WorkspaceHeader({ active = true, children }: { active?: 
   return (
     <>
       <div hidden ref={setParking} />
-      {createPortal(children, host)}
+      {createPortal(
+        <WorkspaceHeaderActive.Provider value={active}>
+          <ActiveActions.Provider value={active ? actions : null}>{children}</ActiveActions.Provider>
+        </WorkspaceHeaderActive.Provider>,
+        host,
+      )}
     </>
   );
 }

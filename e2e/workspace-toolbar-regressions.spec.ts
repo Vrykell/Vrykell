@@ -65,28 +65,13 @@ test('docks the focused common-workspace conversation without losing its draft o
   await setupTauriMock(page, {});
   await page.goto('/');
   await waitForWorkbench(page);
-  await page.evaluate(async () => {
-    const { useChatStore } = await import('/src/features/chat/stores/chat.ts');
-    const { useAiWorkspace } = await import('/src/features/chat/stores/aiWorkspace.ts');
-    const { useUnifiedWorkspace } = await import('/src/features/workspace/stores/unifiedWorkspace.ts');
-    const { useWorkspaceNavigation } = await import('/src/features/workspace/stores/navigation.ts');
-    const id = useChatStore.getState().createConversation();
-    useAiWorkspace.getState().openNative(id);
-    useUnifiedWorkspace.getState().restore(
-      {
-        type: 'split',
-        direction: 'row',
-        ratio: 0.5,
-        first: { type: 'pane', id: 'terminal', resourceId: 'terminal:t1#0' },
-        second: { type: 'pane', id: 'chat', resourceId: `chat:${id}` },
-      },
-      'chat',
-    );
-    useWorkspaceNavigation.getState().selectArea('unified');
-  });
+  await page.getByTestId('workspace-area-unified').click();
+  await openWorkspaceResource(page);
+  await splitChoice(page, '新对话');
+  await pickPlacementZone(page, page.locator('.unified-pane:visible').first(), 'right');
   const composer = page.locator('[data-chat-composer]:visible');
   await composer.fill('Keep this draft');
-  await page.getByTestId('workspace-instance-bar').getByRole('button', { name: '将 AI 停靠到侧栏', exact: true }).click();
+  await page.getByTestId('pane-toolbar').getByRole('button', { name: '将 AI 停靠到侧栏', exact: true }).click();
   await expect(page.getByTestId('ai-sidebar-content').locator('[data-chat-composer]')).toHaveValue('Keep this draft');
   await expect(page.locator('.unified-pane:visible .terminal-pane')).toHaveCount(1);
 });

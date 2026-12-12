@@ -1,4 +1,5 @@
 import SshSessionGate from './SshSessionGate';
+import TerminalSuggestionMenu from './TerminalSuggestionMenu';
 import { TextInput } from '@ui/fields/TextInput';
 import '@xterm/xterm/css/xterm.css';
 import { useTerminalSession } from '../hooks/useTerminalSession';
@@ -62,11 +63,8 @@ function ConnectedTerminalPanel({
   onSessionStatusReady,
   sessionStatusOpen,
 }: TerminalPanelProps) {
-  const { ref, closeSession, reconnect, stopReconnect, retry, status, frame, sshAuthenticated, sshLog } = useTerminalSession(
-    paneId,
-    tabId,
-    onReady,
-  );
+  const { ref, closeSession, reconnect, stopReconnect, retry, status, frame, sshAuthenticated, sshLog, classicMenu, classicAnchor } =
+    useTerminalSession(paneId, tabId, onReady);
   // The screen snapshot is built by our own renderer, but it is also persisted and restored, so it
   // goes through the same sanitizing the command blocks use before it reaches the DOM.
   const frameHtml = useMemo(() => (frame?.html ? sanitizeOutputHtml(frame.html) : ''), [frame?.html]);
@@ -364,6 +362,9 @@ function ConnectedTerminalPanel({
   );
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+      {activeTab && terminalArea && !settingsOpen && !connectionInput && (
+        <TerminalSuggestionMenu menu={classicMenu} anchor={classicAnchor} />
+      )}
       {connectionInput && showToolbar && toolbarHost && createPortal(toolbar, toolbarHost)}
       {!connectionInput && (
         <div ref={ref} style={{ position: 'absolute', inset: 0, minHeight: 0, background: 'transparent', paddingLeft: 8 }} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import { terminalCommandPayload, writeTerminalCommand } from '../services/commandSubmission';
 import { useToastStore } from '@ui/feedback/Toast';
@@ -10,6 +10,7 @@ import { useCommandHistoryNavigation } from './useCommandHistoryNavigation';
 import { useTerminalInputContext } from './useTerminalInputContext';
 import { useCommandCompletion } from './useCommandCompletion';
 import { usePathCompletion } from './usePathCompletion';
+import { useTerminalSuggestions } from './useTerminalSuggestions';
 import { appendTerminalBlankLines, clearPendingTerminalCommand, setPendingTerminalCommand } from './useTerminalSession';
 import { isTerminalInputTraceEnabled, terminalDebug } from '@features/terminal/services/terminalDebug';
 import { useAutoSizeTextarea } from '@ui/hooks/useAutoSizeTextarea';
@@ -26,6 +27,9 @@ interface UseInputEditorControllerOptions {
 /** The terminal composer submits commands; AI work opens its own conversation composer. */
 export function useInputEditorController({ paneId, focused, isLongRunning, onEndPress }: UseInputEditorControllerOptions) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [editorFocused, setEditorFocused] = useState(false);
+  const [caret, setCaret] = useState<number | null>(null);
+  const insertedSuggestion = useRef<string | null>(null);
   const context = useTerminalInputContext({ paneId, focused, isLongRunning });
   const { sessions, pendingInput, setPendingInput, isFocused, visible, tabCwd } = context;
   const input = useInputStore(selectPaneInput(paneId));
@@ -66,24 +70,26 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
   const resetHeight = useCallback(() => {
     if (inputRef.current) inputRef.current.style.height = 'auto';
   }, []);
-  const { acceptPathCompletion, restorePathCompletion, ownsCompletion, isCyclingPathCompletion } = usePathCompletion({
-    paneId,
-    text,
-    cwd: tabCwd,
-    visible,
-    isFocused,
-    inputRef,
-    setText,
-  });
-  const { ghost, clearGhost, acceptCompletion, restoreCompletion, isCyclingCompletion } = useCommandCompletion({
-    text,
-    aiMode: false,
-    isFocused,
-    visible: visible && !ownsCompletion,
-    cwd: tabCwd,
-    inputRef,
-    setText,
-  });
+  const { acceptPathCompletion, restorePathCompletion, ownsCompletion, isCyclingPathCompletion, shell, remote, connectionId } =
+    usePathCompletion({
+      paneId,
+      text,
+      cwd: tabCwd,
+      visible,
+      isFocused,
+      inputRef,
+      setText,
+    });
+  const { ghost, ghostCandidates, historyGhost, clearGhost, acceptCompletion, restoreCompletion, isCyclingCompletion } =
+    useCommandCompletion({
+      text,
+      aiMode: false,
+      isFocused,
+      visible: visible && !ownsCompletion,
+      cwd: tabCwd,
+      inputRef,
+      setText,
+    });
   const { reset: resetHistNav, navigate: navHistory } = useCommandHistoryNavigation({
     paneId,
     text,
@@ -91,6 +97,53 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
     inputRef,
     onNavigate: clearGhost,
   });
+  const updateCaret = useCallback((input: HTMLTextAreaElement) => {
+    setCaret(input.selectionStart === input.selectionEnd ? input.selectionStart : null);
+  }, []);
+  const suggestionRequest = useMemo(
+    () =>
+      visible &&
+      isFocused &&
+      editorFocused &&
+      caret !== null &&
+      text.trim() &&
+      !text.includes('\n') &&
+      !ownsCompletion &&
+      insertedSuggestion.current !== text
+        ? { text, cursor: caret, cwd: tabCwd, shell, remote, connectionId }
+        : null,
+    [visible, isFocused, editorFocused, caret, text, ownsCompletion, tabCwd, shell, remote, connectionId],
+  );
+  const suggestions = useTerminalSuggestions(
+    suggestionRequest,
+    (candidate) => {
+      const input = inputRef.current;
+      if (
+        !input ||
+        input !== document.activeElement ||
+        input.value !== text ||
+        input.selectionStart !== caret ||
+        input.selectionEnd !== caret
+      )
+        return false;
+      insertedSuggestion.current = candidate.text;
+      clearGhost();
+      resetHistNav();
+      setText(candidate.text);
+      setCaret(candidate.cursor);
+      requestAnimationFrame(() => {
+        if (input.value === candidate.text) input.setSelectionRange(candidate.cursor, candidate.cursor);
+      });
+      return true;
+    },
+    {
+      extra:
+        caret === text.length
+          ? (ghostCandidates ?? []).map((suffix) => ({ text: text + suffix, cursor: text.length + suffix.length }))
+          : [],
+      historyGhost,
+    },
+  );
 
   const execute = useCallback(() => {
     const latest = selectPaneInput(paneId)(useInputStore.getState());
@@ -134,6 +187,9 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLTextAreaElement>) => {
       resetHistNav();
+      insertedSuggestion.current = null;
+      if ((event.nativeEvent as InputEvent).isComposing) setCaret(null);
+      else updateCaret(event.target);
       const value = event.target.value;
       // Command text never lands in diagnostics: lengths, the delta and the composition flag only.
       if (isTerminalInputTraceEnabled()) {
@@ -147,10 +203,23 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
       }
       setText(value);
     },
-    [paneId, resetHistNav, setText],
+    [paneId, resetHistNav, setText, updateCaret],
   );
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      const navigationKey =
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
+      if (
+        navigationKey &&
+        (event.key !== 'Tab' || useCompletionPreferences.getState().shortcuts.includes('Tab')) &&
+        suggestions.handleKey(event.key)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === 'Escape') clearGhost();
+        return;
+      }
       if (!text.includes('\n') && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && navHistory(event.key === 'ArrowUp' ? 1 : -1)) {
         event.preventDefault();
         return;
@@ -258,6 +327,7 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
       resetHistNav,
       restoreCompletion,
       ghost,
+      suggestions,
       clearGhost,
       setText,
       resetHeight,
@@ -267,5 +337,21 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
   const askAi = useCallback(() => {
     askAboutTerminal(paneId);
   }, [paneId]);
-  return { ...context, inputRef, text, ghost, execute, handleChange, handleKeyDown, askAi };
+  const selectedText = caret === text.length ? suggestions.active?.text : undefined;
+  const replacesPrefix = selectedText !== undefined && !selectedText.startsWith(text);
+  return {
+    ...context,
+    inputRef,
+    text,
+    ghost: selectedText === undefined ? ghost : replacesPrefix ? selectedText : selectedText.slice(text.length),
+    replacesPrefix,
+    suggestions,
+    updateCaret,
+    setEditorFocused,
+    suspendSuggestions: () => setCaret(null),
+    execute,
+    handleChange,
+    handleKeyDown,
+    askAi,
+  };
 }

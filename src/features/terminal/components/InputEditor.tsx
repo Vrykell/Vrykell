@@ -18,6 +18,7 @@ import { isTerminalInputTraceEnabled, terminalDebug } from '@features/terminal/s
 import DirectoryPicker from './DirectoryPicker';
 import CommandSyntax from './CommandSyntax';
 import CompletionControl from './CompletionControl';
+import TerminalSuggestionMenu from './TerminalSuggestionMenu';
 import { GitStatusButton } from '@features/git';
 import { useTypographyStore } from '@config/typography';
 import { useRef, useLayoutEffect, useCallback, type ReactNode } from 'react';
@@ -65,12 +66,23 @@ export default function InputEditor({
     recentGitBranch,
     visible,
     ghost,
+    replacesPrefix,
+    suggestions,
+    updateCaret,
+    setEditorFocused,
+    suspendSuggestions,
     handleChange,
     handleKeyDown,
   } = useInputEditorController({ paneId, focused, isLongRunning, onEndPress });
   const commandHighlighting = useTypographyStore((state) => state.commandHighlighting);
   const highlightInput = commandHighlighting && !!text;
   const overlayRef = useRef<HTMLDivElement>(null);
+  const suggestionAnchor = useCallback(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const { left, top, bottom } = input.getBoundingClientRect();
+    return { left, top, bottom, layout: input.closest('.terminal-pane') ?? input };
+  }, [inputRef]);
 
   // The mirror only hears about scroll events while the textarea's own offset moves. Content can
   // grow past the capped height without moving it (the caret line is already on screen), so the
@@ -185,8 +197,21 @@ export default function InputEditor({
               placeholder={t('Enter a command…')}
               rows={1}
               onChange={handleChange}
-              onFocus={() => logComposerFocus(true)}
-              onBlur={() => logComposerFocus(false)}
+              aria-autocomplete="both"
+              aria-controls={suggestions.active ? suggestions.id : undefined}
+              aria-activedescendant={suggestions.active ? `${suggestions.id}-${suggestions.index}` : undefined}
+              onFocus={(event) => {
+                setEditorFocused(true);
+                updateCaret(event.currentTarget);
+                logComposerFocus(true);
+              }}
+              onBlur={() => {
+                setEditorFocused(false);
+                logComposerFocus(false);
+              }}
+              onSelect={(event) => updateCaret(event.currentTarget)}
+              onCompositionStart={suspendSuggestions}
+              onCompositionEnd={(event) => updateCaret(event.currentTarget)}
               onKeyDown={handleKeyDown}
               onScroll={(event) => {
                 if (overlayRef.current) overlayRef.current.scrollTop = event.currentTarget.scrollTop;
@@ -203,7 +228,7 @@ export default function InputEditor({
                 fontSize: 'var(--terminal-font-size)',
                 fontFamily: TERMINAL_FONT_FAMILY,
                 fontWeight: 'var(--terminal-font-weight)',
-                color: highlightInput ? 'transparent' : 'var(--text-primary)',
+                color: highlightInput || replacesPrefix ? 'transparent' : 'var(--text-primary)',
                 lineHeight: 'var(--terminal-input-row-height)',
                 outline: 'none',
               }}
@@ -229,10 +254,12 @@ export default function InputEditor({
                 {/* The textarea reserves a line for the caret after a trailing newline, while
                     `pre-wrap` drops that line box; a zero-width space restores it so both
                     layers keep the same scroll height and the mirror can track exactly. */}
-                <span aria-hidden style={{ color: highlightInput ? 'var(--text-primary)' : 'transparent' }}>
-                  {highlightInput ? <CommandSyntax text={text} /> : text}
-                  {text.endsWith('\n') ? '\u200b' : null}
-                </span>
+                {!replacesPrefix && (
+                  <span aria-hidden style={{ color: highlightInput ? 'var(--text-primary)' : 'transparent' }}>
+                    {highlightInput ? <CommandSyntax text={text} /> : text}
+                    {text.endsWith('\n') ? '\u200b' : null}
+                  </span>
+                )}
                 <span aria-hidden className="command-completion-suffix">
                   {ghost}
                 </span>
@@ -248,6 +275,7 @@ export default function InputEditor({
             )}
           </div>
         </div>
+        <TerminalSuggestionMenu menu={suggestions} anchor={suggestionAnchor} above />
 
         {/* Keep context separate from the primary input row. */}
         <div

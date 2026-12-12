@@ -49,9 +49,11 @@ The terminal supports three working states:
 
 Drag a terminal tab out of the tab strip to watch a long build in a separate window. Drag it back onto another window’s tab strip to bring the session back. The process keeps running, and output produced during the move follows the tab.
 
-History suggestions and local path completion work without a model key. Tab completion combines built-in candidates, supported shell completion and paths in the current local or SSH directory, including quoted paths and names with spaces. Optional AI completion uses your configured model when local suggestions are unavailable. History can be searched, grouped and saved as favorites.
+Start typing at a block prompt or a supported local classic shell prompt. Use the up and down arrows to select a suggestion, press Tab to insert it, or press Escape to dismiss the list. In block mode the inline preview follows your selection. You can still edit the command before running it.
 
-<a href="docs/images/feature-completion-en.png"><img src="docs/images/feature-completion-en.png" width="1600" alt="Command blocks retaining execution context, with history suggestions and completion controls" /></a>
+History suggestions and local path completion work without a model key. Block mode also completes paths in the current SSH directory, including quoted names and spaces. Optional AI completion uses your configured model when local suggestions are unavailable. You can search, group and favorite commands in history.
+
+<a href="docs/images/feature-completion-en.png"><img src="docs/images/feature-completion-en.png" width="1600" alt="A list of recent test commands and the selected command preview in block mode" /></a>
 
 <a href="docs/images/feature-classic-en.png"><img src="docs/images/feature-classic-en.png" width="1600" alt="Classic terminal mode with continuous shell prompts, test output and a build result" /></a>
 
@@ -104,7 +106,7 @@ Open a source file beside the terminal that runs its tests. The built-in editor 
 
 Source control follows the current terminal or file, including saved SSH connections, or can stay bound to a terminal while focus changes. Review staged and unstaged diffs separately, inspect conflicts, stage whole files and commit the index while retaining unstaged edits. Fetch, pull and push, branch and tag operations, and linked-worktree browsing are available in the panel. Pulls use fast-forward updates; AI-generated commit messages remain drafts for review.
 
-Each tab can combine up to four terminal, file, comparison or conversation panes. Moving panes and switching views preserve their live owners, so arranging the workspace does not restart terminal processes or duplicate conversations. Named tab groups, pane zoom and a dockable conversation sidebar help keep separate tasks organized.
+Each tab can combine up to four terminal, file, comparison or conversation panes. In a split view, the toolbar follows the focused pane. Click a pane to bring its actions into view. Rearranging panes keeps running terminals and conversations intact. Named tab groups, pane zoom and a dockable conversation sidebar help keep separate tasks organized.
 
 Remote files opened in the editor are downloaded copies; saving them does not automatically upload changes. Git operations use the Git installation on the relevant local machine or remote host.
 

@@ -129,7 +129,7 @@ export default function CheckboxMenu<Id extends string>({
       {!compact && (
         <div
           style={{
-            padding: '6px 12px',
+            padding: compact && checkmark ? '6px 10px' : '6px 12px',
             fontSize: 'calc(11px * var(--ui-font-scale))',
             color: 'var(--text-muted)',
             fontWeight: 'var(--fw-semibold)',
