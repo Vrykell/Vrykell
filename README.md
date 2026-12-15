@@ -6,6 +6,11 @@ A cross-platform terminal with a built-in SSH client and code editor
 
 **[Download](https://github.com/Vrykell/Vrykell/releases/latest)** &nbsp; · &nbsp; [Mirror](https://atomgit.com/Vrykell/Vrykell) &nbsp; · &nbsp; [Build from source](#get-started) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
+<p>
+  <a href="https://www.producthunt.com/products/vrykell?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-vrykell"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1300533&amp;theme=dark"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1300533&amp;theme=light" alt="Vrykell on Product Hunt" width="250" height="54" /></picture></a>
+  <a href="https://atomgit.com/Vrykell/Vrykell"><img src="https://atomgit.com/Vrykell/Vrykell/star/new_badge.svg" alt="AtomGit Star" /></a>
+</p>
+
 <a href="docs/images/hero-workspace-en.png"><img src="docs/images/hero-workspace-en.png" width="1600" alt="Editing a file, running a build and reviewing it with an agent" /></a>
 
 <sub>Windows x64 &nbsp; · &nbsp; macOS (Apple silicon / Intel) &nbsp; · &nbsp; Linux x64</sub>
@@ -46,6 +51,8 @@ npm run tauri dev
 ```
 
 Open pull requests against `dev`. [Contributing](CONTRIBUTING.en.md) · [Features](docs/en/feature-spec.md) · [Architecture](docs/en/architecture.md) · [Security](SECURITY.md)
+
+The [AtomGit mirror](https://atomgit.com/Vrykell/Vrykell) provides faster access to the repository and release downloads for users in mainland China.
 
 [Discord](https://discord.gg/kfxmbjbz) · [QQ group 1130135497](docs/images/community-group.jpg) · [Product Hunt](https://www.producthunt.com/products/vrykell)
 
