@@ -6,6 +6,11 @@
 
 **[下载最新版](https://github.com/Vrykell/Vrykell/releases/latest)** &nbsp; · &nbsp; [国内镜像](https://atomgit.com/Vrykell/Vrykell) &nbsp; · &nbsp; [从源码运行](#开始使用) &nbsp; · &nbsp; [English](README.md)
 
+<p>
+  <a href="https://www.producthunt.com/products/vrykell?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-vrykell"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1300533&amp;theme=dark"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1300533&amp;theme=light" alt="Vrykell 在 Product Hunt" width="250" height="54" /></picture></a>
+  <a href="https://atomgit.com/Vrykell/Vrykell"><img src="https://atomgit.com/Vrykell/Vrykell/star/new_badge.svg" alt="AtomGit Star" /></a>
+</p>
+
 <a href="docs/images/hero-workspace-zh.png"><img src="docs/images/hero-workspace-zh.png" width="1600" alt="编辑器、终端和对话三栏分屏" /></a>
 
 <sub>Windows x64 &nbsp; · &nbsp; macOS (Apple silicon / Intel) &nbsp; · &nbsp; Linux x64</sub>
@@ -46,6 +51,8 @@ npm run tauri dev
 ```
 
 向 `dev` 提交 PR。 [贡献指南](CONTRIBUTING.md) · [功能清单](docs/zh/feature-spec.md) · [架构](docs/zh/architecture.md) · [安全政策](SECURITY.zh-CN.md)
+
+本项目在 [AtomGit](https://atomgit.com/Vrykell/Vrykell) 提供国内镜像，方便中国大陆用户更快地访问仓库和下载发行版。
 
 [Discord](https://discord.gg/kfxmbjbz) · [QQ 群 1130135497](docs/images/community-group.jpg) · [Product Hunt](https://www.producthunt.com/products/vrykell)
 
