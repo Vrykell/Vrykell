@@ -33,18 +33,18 @@ Current business domains:
 app → features → platform / core / ui / config / utils
 ```
 
-- `app` is responsible for composing business capabilities and does not reimplement domain logic.
+- `app` composes business capabilities. Domain logic lives in the feature layer.
 - `features/*` expose capabilities to other modules only through the domain's public entry.
 - `platform`, `core`, `ui`, `config`, and `utils` must not depend in reverse on `app` or `features`.
-- `ui` contains no business state; interactive behavior goes into the corresponding Feature's Hook.
+- `ui` contains no business state. Interactive behavior goes into the corresponding Feature's Hook.
 - IPC calls are concentrated in `platform` or the Feature's `services`.
 
-`npm run check:architecture` is responsible for checking legacy directories, reverse dependencies, direct Store access from the view layer, and the consistency between frontend IPC commands and the Rust registry (`generate_handler!`).
+`npm run check:architecture` is responsible for checking legacy directories, reverse dependencies, and direct Store access from the view layer. Every frontend IPC command must match the Rust `generate_handler!` registry.
 
 ## Application Startup Conventions
 
 - `main.tsx` is responsible only for preload, Provider mounting, and React root mounting.
-- `app/bootstrap` is responsible for task orchestration, error isolation, and cleanup, and does not render UI.
+- `app/bootstrap` handles task orchestration, error isolation, and cleanup, with UI rendering owned by the view layer.
 - `app/App.tsx` connects the application lifecycle, global interactions, and `AppShell`.
 - Long-lived subscriptions, timers, and event listeners must return a cleanup.
 - Feature initialization must be connected through an explicit startup function or dependency injection, and must not produce side effects at module import time.
@@ -55,4 +55,4 @@ app → features → platform / core / ui / config / utils
 - A file assumes only one primary responsibility.
 - State transitions, IPC adaptation, and pure business logic must have unit tests.
 - User paths such as keyboard, drag-and-drop, popups, and async recovery must have Playwright E2E.
-- User-visible copy goes through i18n (an English string in code plus a Chinese entry in `src/i18n`), and colors use theme CSS variables.
+- User-visible copy goes through i18n. Code strings are in English with a Chinese entry in `src/i18n`. Colors use theme CSS variables.

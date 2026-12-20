@@ -12,7 +12,7 @@ Feature Model / Store / Service
 Platform IPC / Core 协议
 ```
 
-视图层不得直接导入 `src/features/*/stores`。需要读取领域状态时使用对应 Feature 的公开入口；需要组合状态、异步请求和副作用时，放入该 Feature 的 `hooks/`。
+视图层不得直接导入 `src/features/*/stores`。需要读取领域状态时使用对应 Feature 的公开入口。需要组合状态、异步请求和副作用时，放入该 Feature 的 `hooks/`。
 
 当前领域公开入口：
 
@@ -37,8 +37,8 @@ Platform IPC / Core 协议
 
 ## Hook 职责
 
-Hook 负责 React 生命周期和交互编排，不负责渲染布局。组件负责展示和事件绑定，不直接处理跨领域 Store、IPC 或会话恢复流程。
+Hook 负责 React 生命周期和交互编排，组件负责布局渲染和事件绑定，跨领域 Store、IPC 和会话恢复流程交由 Feature 层处理。
 
-每个新增 Hook 至少需要一个单元测试；涉及键盘、拖拽、弹窗、异步恢复等用户路径时，还需要 Playwright E2E 覆盖。
+每个新增 Hook 至少需要一个单元测试。涉及键盘、拖拽、弹窗、异步恢复等用户路径时，还需要 Playwright E2E 覆盖。
 
-`npm run check:architecture` 会检查旧目录、低层反向依赖、视图层 Store 穿透，以及前端 IPC 命令与 Rust 注册表（`generate_handler!`）的一致性。
+`npm run check:architecture` 会检查旧目录、低层反向依赖和视图层 Store 穿透。前端 IPC 命令须与 Rust `generate_handler!` 注册表保持一致。

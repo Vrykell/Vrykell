@@ -12,7 +12,7 @@ Feature Model / Store / Service
 Platform IPC / Core Protocol
 ```
 
-The view layer must not import `src/features/*/stores` directly. When domain state needs to be read, use the corresponding Feature's public entry; when state, async requests, and side effects need to be composed, put them in that Feature's `hooks/`.
+The view layer must not import `src/features/*/stores` directly. When domain state needs to be read, use the corresponding Feature's public entry. When state, async requests, and side effects need to be composed, put them in that Feature's `hooks/`.
 
 Current domain public entries:
 
@@ -37,8 +37,8 @@ Current domain public entries:
 
 ## Hook Responsibilities
 
-Hooks are responsible for the React lifecycle and interaction orchestration, not for rendering layout. Components are responsible for presentation and event binding, and do not directly handle cross-domain Stores, IPC, or session recovery flows.
+Hooks own the React lifecycle and interaction orchestration, components own layout rendering and event binding, and the Feature layer handles cross-domain Stores, IPC, and session recovery flows.
 
-Every newly added Hook needs at least one unit test; when it involves user paths such as keyboard, drag-and-drop, popups, or async recovery, Playwright E2E coverage is also required.
+Every newly added Hook needs at least one unit test. When it involves user paths such as keyboard, drag-and-drop, popups, or async recovery, Playwright E2E coverage is also required.
 
-`npm run check:architecture` checks for legacy directories, reverse dependencies from lower layers, view-layer Store penetration, and that every frontend IPC command exists in the Rust registry (`generate_handler!`).
+`npm run check:architecture` checks for legacy directories, reverse dependencies from lower layers, and view-layer Store penetration. Every frontend IPC command must exist in the Rust `generate_handler!` registry.

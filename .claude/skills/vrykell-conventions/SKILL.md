@@ -6,12 +6,12 @@ description: MANDATORY reading before any change to Vrykell code, tests or docs 
 # vrykell-conventions (bridge)
 
 Claude Code discovers skills under `.claude/skills/`, while Codex and Command Code read
-`.agents/skills/`. The canonical skill lives at:
+`.agents/skills/`. The canonical skill lives here.
 
 ```
 .agents/skills/vrykell-conventions/SKILL.md
 ```
 
-That file is **mandatory reading in full before any change** - open it and follow it. Keep this
-file's frontmatter identical to the canonical copy when its name or description changes, and do
-not add rules here - edit the canonical file.
+That file is mandatory reading in full before any change. Open it and follow it. Keep this
+file's frontmatter identical to the canonical copy when its name or description changes. Do
+not add rules here. Edit the canonical file.
