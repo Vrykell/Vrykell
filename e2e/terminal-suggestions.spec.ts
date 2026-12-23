@@ -83,7 +83,7 @@ test('long suggestions scroll after five rows and keep the full insertion text',
   const list = page.getByRole('listbox', { name: '命令补全候选' });
   await expect(list.getByRole('option')).toHaveCount(8);
   expect((await list.boundingBox())!.height).toBeLessThanOrEqual(148);
-  expect((await list.boundingBox())!.width).toBeLessThanOrEqual(284);
+  expect((await list.boundingBox())!.width).toBeLessThanOrEqual(420);
   await input.press('ArrowUp');
   await expect(list.getByRole('option').last()).toBeInViewport();
   await input.press('Tab');
@@ -170,6 +170,20 @@ test('classic prompt keeps native keyboard releases and focus reports from dismi
   await page.screenshot({ path: info.outputPath('classic.png') });
   await input.press('Tab');
   await expect.poll(() => ptyWrites(page)).toContain('it status');
+});
+
+test('disabling command completion hides classic suggestions', async ({ page }) => {
+  await classicSession(page);
+  await page.evaluate(async () => {
+    const path = '/src/features/agent/stores/agentSettings.ts';
+    const { useAgentSettings } = (await import(path)) as typeof import('../src/features/agent/stores/agentSettings');
+    useAgentSettings.getState().update({ completeEnabled: false });
+  });
+  const input = page.locator('.terminal-pane:visible .xterm-helper-textarea').first();
+  await input.pressSequentially('git');
+  await expectAnyTermContains(page, '$ git');
+  await page.waitForTimeout(350);
+  await expect(page.getByRole('listbox', { name: '命令补全候选' })).toHaveCount(0);
 });
 
 test('classic suggestions edit the shell prompt and yield keys to the foreground program', async ({ page }) => {

@@ -4,6 +4,7 @@ import { terminalCommandPayload, writeTerminalCommand } from '../services/comman
 import { useToastStore } from '@ui/feedback/Toast';
 import { t } from '@i18n';
 import { askAboutTerminal } from '@features/chat/services/conversationContext';
+import { useAgentSettings } from '@features/agent';
 import { useInputStore, useTerminalStore, selectPaneInput } from '@features/terminal';
 import { engageFollow } from './useFollowBottom';
 import { useCommandHistoryNavigation } from './useCommandHistoryNavigation';
@@ -33,6 +34,7 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
   const context = useTerminalInputContext({ paneId, focused, isLongRunning });
   const { sessions, pendingInput, setPendingInput, isFocused, visible, tabCwd } = context;
   const input = useInputStore(selectPaneInput(paneId));
+  const completeOn = useAgentSettings((state) => state.global.completeEnabled !== false);
   const text = input.aiMode ? (input.commandDraft ?? '') : input.text;
   const setText = useCallback((value: string) => useInputStore.getState().setText(paneId, value), [paneId]);
   useAutoSizeTextarea(inputRef, text, 120, visible);
@@ -102,6 +104,7 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
   }, []);
   const suggestionRequest = useMemo(
     () =>
+      completeOn &&
       visible &&
       isFocused &&
       editorFocused &&
@@ -112,7 +115,7 @@ export function useInputEditorController({ paneId, focused, isLongRunning, onEnd
       insertedSuggestion.current !== text
         ? { text, cursor: caret, cwd: tabCwd, shell, remote, connectionId }
         : null,
-    [visible, isFocused, editorFocused, caret, text, ownsCompletion, tabCwd, shell, remote, connectionId],
+    [completeOn, visible, isFocused, editorFocused, caret, text, ownsCompletion, tabCwd, shell, remote, connectionId],
   );
   const suggestions = useTerminalSuggestions(
     suggestionRequest,

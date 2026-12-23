@@ -129,6 +129,38 @@ test('completion stays anchored while typing and its acceptance keys persist', a
   await expect(input).toHaveValue('npm run dev');
 });
 
+test('the completion menu toggles command completion from a wider panel', async ({ page }) => {
+  await setupTauriMock(page);
+  await page.goto('/');
+  const input = page.getByPlaceholder(/输入命令/);
+  await input.fill('npm');
+  const trigger = page.getByRole('button', { name: '补全快捷键', exact: true });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const menu = page.getByRole('menu', { name: '补全快捷键', exact: true });
+  await expect(menu).toBeVisible();
+  expect((await menu.boundingBox())!.width).toBeGreaterThanOrEqual(220);
+  const toggle = menu.getByRole('switch', { name: '命令自动补全' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('.command-completion-suffix')).toHaveCount(0);
+  await input.fill('npm');
+  await page.waitForTimeout(350);
+  await expect(page.getByRole('listbox', { name: '命令补全候选' })).toHaveCount(0);
+  await expect(page.locator('.command-completion-suffix')).toHaveCount(0);
+
+  await gotoSetting(page, '模型行为');
+  const field = page.locator('.settings-field').filter({ has: page.getByText('命令自动补全', { exact: true }) });
+  const settingToggle = field.getByRole('switch');
+  await expect(settingToggle).toHaveAttribute('aria-checked', 'false');
+  await settingToggle.click();
+  await expect(settingToggle).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await input.fill('npm');
+  await expect(page.locator('.command-completion-suffix')).toHaveText(' run dev');
+});
+
 test('the colored input mirror stays aligned while multiline content overflows the capped height', async ({ page }) => {
   await setupTauriMock(page);
   await page.goto('/');

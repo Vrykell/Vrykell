@@ -1,8 +1,8 @@
 .directory-picker.terminal-suggestion-menu {
   box-sizing: border-box;
   width: max-content;
-  min-width: min(152px, 100vw - 16px);
-  max-width: min(284px, 100vw - 16px);
+  min-width: min(200px, 100vw - 16px);
+  max-width: min(420px, 100vw - 16px);
   padding: 4px;
   border-radius: var(--radius-card);
 }

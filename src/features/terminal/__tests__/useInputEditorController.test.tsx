@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   removeAttachment: vi.fn(),
   clearAttachments: vi.fn(),
   chatSend: vi.fn(),
+  completeEnabled: true,
+  suggestionRequests: [] as unknown[],
   sessions: { 'pane-1': 'pty-1' } as Record<string, string>,
 }));
 
@@ -52,8 +54,25 @@ vi.mock('@features/terminal/hooks/useCommandCompletion', () => ({
 vi.mock('@features/terminal/hooks/useCommandHistoryNavigation', () => ({
   useCommandHistoryNavigation: () => ({ reset: mocks.resetHistory, navigate: mocks.navigateHistory }),
 }));
+vi.mock('@features/terminal/hooks/useTerminalSuggestions', () => ({
+  useTerminalSuggestions: (request: unknown) => {
+    mocks.suggestionRequests.push(request);
+    return {
+      id: 'suggestions',
+      options: [],
+      index: 0,
+      active: undefined,
+      accept: () => false,
+      handleKey: () => false,
+      source: () => undefined,
+      prefix: '',
+    };
+  },
+}));
 vi.mock('@features/agent', () => ({
   usePermissions: (selector: (state: { mode: string; setMode: () => void }) => unknown) => selector({ mode: 'standard', setMode: vi.fn() }),
+  useAgentSettings: (selector: (state: { global: { completeEnabled: boolean } }) => unknown) =>
+    selector({ global: { completeEnabled: mocks.completeEnabled } }),
   useAttachmentComposer: () => ({
     attachments: [],
     previewId: null,
@@ -116,6 +135,8 @@ describe('useInputEditorController', () => {
     mocks.isCyclingCompletion.mockReset().mockReturnValue(false);
     mocks.restoreCompletion.mockReset().mockReturnValue(false);
     mocks.clearAttachments.mockReset();
+    mocks.completeEnabled = true;
+    mocks.suggestionRequests.length = 0;
     mocks.sessions = { 'pane-1': 'pty-1' };
     useInputStore.setState({ byPane: { 'pane-1': { text: 'git status', aiMode: false } } });
     useChatStore.setState({ sendingTabs: [], send: mocks.chatSend });
@@ -245,5 +266,33 @@ describe('useInputEditorController', () => {
 
     expect(mocks.ptyWrite).toHaveBeenCalledWith('pty-1', 'git status\n');
     expect(useTerminalStore.getState().pendingCommands['pane-1']).toBeUndefined();
+  });
+
+  it('only requests predictive suggestions while command completion is enabled', () => {
+    const typeAndFocus = (result: { current: ReturnType<typeof useInputEditorController> }) => {
+      act(() => {
+        result.current.handleChange({
+          target: { value: 'git status', selectionStart: 10, selectionEnd: 10 },
+          nativeEvent: {},
+        } as unknown as React.ChangeEvent<HTMLTextAreaElement>);
+        result.current.setEditorFocused(true);
+      });
+    };
+
+    mocks.completeEnabled = false;
+    const disabled = renderHook(() => useInputEditorController({ paneId: 'pane-1' }));
+    typeAndFocus(disabled.result);
+    expect(mocks.suggestionRequests[mocks.suggestionRequests.length - 1]).toBeNull();
+    disabled.unmount();
+
+    mocks.completeEnabled = true;
+    mocks.suggestionRequests.length = 0;
+    const enabled = renderHook(() => useInputEditorController({ paneId: 'pane-1' }));
+    typeAndFocus(enabled.result);
+    expect(mocks.suggestionRequests[mocks.suggestionRequests.length - 1]).toMatchObject({
+      text: 'git status',
+      cursor: 10,
+      cwd: 'C:/workspace',
+    });
   });
 });

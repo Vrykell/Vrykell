@@ -38,6 +38,21 @@ describe('CheckboxMenu', () => {
     vi.useRealTimers();
   });
 
+  it('renders a header row before the options', () => {
+    render(
+      <CheckboxMenu
+        title="Shortcuts"
+        options={options}
+        onToggle={vi.fn()}
+        onClose={vi.fn()}
+        header={<span data-testid="menu-header">Header</span>}
+      />,
+    );
+    const header = screen.getByTestId('menu-header');
+    const firstOption = screen.getByRole('menuitemcheckbox', { name: /命令历史/ });
+    expect(header.compareDocumentPosition(firstOption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('toggles an item and stays open', () => {
     const onToggle = vi.fn();
     const onClose = vi.fn();

@@ -334,6 +334,17 @@ textarea,
 .checkbox-menu-compact .workspace-floating-row {
   border-radius: 0;
 }
+.completion-enable-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: calc(12px * var(--ui-font-scale));
+  white-space: nowrap;
+}
 .completion-shortcut-custom {
   box-shadow: inset 0 1px var(--border);
 }

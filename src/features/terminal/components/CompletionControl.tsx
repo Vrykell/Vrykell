@@ -2,13 +2,19 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '@i18n';
 import CheckboxMenu from '@ui/menus/CheckboxMenu';
+import Toggle from '@ui/fields/Toggle';
 import KeyHint from '@ui/feedback/KeyHint';
 import { ChevronDown } from '@ui/icons';
+import { useAgentSettings } from '@features/agent';
 import { COMPLETION_SHORTCUTS, completionShortcut, useCompletionPreferences, validCustomCompletionShortcut } from '@config/completion';
+
+const MENU_WIDTH = 240;
 
 /** A small inline shortcut indicator opens an acceptance-key picker above the input. */
 export default function CompletionControl({ onReturnFocus }: { onReturnFocus: () => void }) {
   const { shortcuts, customShortcut, toggle, setCustom } = useCompletionPreferences();
+  const completeEnabled = useAgentSettings((state) => state.global.completeEnabled !== false);
+  const updateSettings = useAgentSettings((state) => state.update);
   const [open, setOpen] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -30,10 +36,10 @@ export default function CompletionControl({ onReturnFocus }: { onReturnFocus: ()
     const update = () => {
       const rect = trigger.current?.getBoundingClientRect();
       if (!rect) return;
-      const height = panel.current?.getBoundingClientRect().height ?? 154;
+      const height = panel.current?.getBoundingClientRect().height ?? 200;
       const top = rect.top - height - 6;
       setPosition({
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - 188)),
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8)),
         top: Math.max(8, top >= 8 ? top : Math.min(rect.bottom + 6, window.innerHeight - height - 8)),
       });
     };
@@ -81,7 +87,7 @@ export default function CompletionControl({ onReturnFocus }: { onReturnFocus: ()
       </button>
       {open &&
         createPortal(
-          <div ref={panel} style={{ position: 'fixed', ...position, width: 180, zIndex: 200 }}>
+          <div ref={panel} style={{ position: 'fixed', ...position, width: MENU_WIDTH, zIndex: 200 }}>
             <CheckboxMenu
               compact
               checkmark
@@ -91,6 +97,20 @@ export default function CompletionControl({ onReturnFocus }: { onReturnFocus: ()
               onToggle={toggle}
               onClose={close}
               style={{ position: 'relative', minWidth: 0, width: '100%', padding: 0, overflow: 'hidden' }}
+              header={
+                <div className="completion-enable-row">
+                  <span>{t('Command completion')}</span>
+                  <Toggle
+                    compact
+                    on={completeEnabled}
+                    label={t('Command completion')}
+                    onChange={(value) => {
+                      updateSettings({ completeEnabled: value });
+                      if (!value) onReturnFocus();
+                    }}
+                  />
+                </div>
+              }
               footer={
                 <button
                   type="button"

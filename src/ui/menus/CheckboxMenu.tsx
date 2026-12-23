@@ -34,6 +34,7 @@ export interface CheckboxMenuProps<Id extends string = string> {
   /** Compact shortcut menus omit the heading and use row selection as their check mark. */
   compact?: boolean;
   checkmark?: boolean;
+  header?: ReactNode;
   footer?: ReactNode;
   triggerRef?: RefObject<HTMLElement | null>;
   anchored?: boolean;
@@ -47,6 +48,7 @@ export default function CheckboxMenu<Id extends string>({
   style,
   compact = false,
   checkmark = false,
+  header,
   footer,
   triggerRef,
   anchored = false,
@@ -137,6 +139,7 @@ export default function CheckboxMenu<Id extends string>({
           {title}
         </div>
       )}
+      {header}
       {options.map((option) => (
         <button
           key={option.id}

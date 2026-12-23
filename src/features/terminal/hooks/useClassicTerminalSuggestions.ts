@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
+import { useAgentSettings } from '@features/agent';
 import { useSessionStore } from '@features/workspace';
 import { warmShellCompletion } from '@platform/api/completion';
 import { classicCompletionInput, trackClassicPrompt, type ClassicPromptLine } from '../model/classicCompletion';
@@ -10,11 +11,12 @@ export function useClassicTerminalSuggestions(paneId: string) {
   const [prompt, setPrompt] = useState<ClassicPromptLine | null>(null);
   const cwd = useSessionStore((state) => state.terminalCwds?.[paneId]);
   const shell = useTerminalStore((state) => state.shellTypes?.[paneId]);
+  const completeOn = useAgentSettings((state) => state.global.completeEnabled !== false);
   const livePrompt = useRef<ReturnType<typeof trackClassicPrompt> | null>(null);
   const warmedAt = useRef<number | undefined>(undefined);
   const request = useMemo(
-    () => (prompt && shell ? { text: prompt.text, cursor: prompt.text.length, cwd, shell } : null),
-    [cwd, prompt, shell],
+    () => (completeOn && prompt && shell ? { text: prompt.text, cursor: prompt.text.length, cwd, shell } : null),
+    [completeOn, cwd, prompt, shell],
   );
   useEffect(() => {
     if (!request || (shell !== 'powershell' && shell !== 'pwsh')) return;
