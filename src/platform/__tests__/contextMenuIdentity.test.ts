@@ -36,4 +36,11 @@ describe('shell package identity isolation', () => {
   it('embeds the identity manifest into the native host target', () => {
     expect(nativeBuild).toMatch(/add_executable\(VrykellShellHost\s+shell_host\.cpp\s+shell_host\.manifest\s*\)/);
   });
+
+  it('keeps the keep-alive helper outside package identity', () => {
+    const packaged = parseManifest(packageManifest);
+    expect(packaged.getElementsByTagName('Application')).toHaveLength(1);
+    expect(nativeBuild).toMatch(/add_executable\(VrykellContextKeepAlive\s+keepalive\.cpp\s*\)/);
+    expect(nativeBuild).not.toMatch(/add_executable\(VrykellContextKeepAlive[^)]*\.manifest/);
+  });
 });
