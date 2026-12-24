@@ -12,6 +12,41 @@ static HMODULE module;
 static std::atomic<long> objects{0};
 static const GUID commandId = {0x8d41ba19, 0x3b2f, 0x4d6d, {0xa9, 0x6b, 0xfe, 0x3a, 0xd0, 0xec, 0x58, 0x21}};
 
+static std::wstring modulePath() {
+    wchar_t path[32768]{};
+    const DWORD length = GetModuleFileNameW(module, path, 32768);
+    return length && length < 32768 ? std::wstring(path, length) : std::wstring();
+}
+
+/** Cache menu strings and the icon location: menu construction runs on every Explorer right-click. */
+static const std::wstring& titleText() {
+    static const std::wstring title = [] {
+        wchar_t loaded[256]{};
+        const int length = LoadStringW(module, 102, loaded, 256);
+        return length > 0 ? std::wstring(loaded, static_cast<size_t>(length)) : std::wstring(L"Open in Vrykell");
+    }();
+    return title;
+}
+
+static const std::wstring& iconLocation() {
+    static const std::wstring location = [] {
+        const std::wstring path = modulePath();
+        if (path.empty()) return path;
+        const auto separator = path.find_last_of(L"\\/");
+        if (separator != std::wstring::npos && separator > 0) {
+            const auto parent = path.find_last_of(L"\\/", separator - 1);
+            if (parent != std::wstring::npos) {
+                // The sparse package resolves this DLL from the external application's
+                // windows-context-menu folder, so reuse the application's cached icon when present.
+                std::wstring application = path.substr(0, parent + 1) + L"vrykell.exe";
+                if (GetFileAttributesW(application.c_str()) != INVALID_FILE_ATTRIBUTES) return application;
+            }
+        }
+        return path + L",-101";
+    }();
+    return location;
+}
+
 static HRESULT folderFromSite(IUnknown* site, IShellItem** item) {
     if (!site) return E_FAIL;
     ComPtr<IServiceProvider> services;
@@ -58,17 +93,17 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, PWSTR* value) override {
         if (!value) return E_POINTER;
-        wchar_t title[256]{};
-        if (!LoadStringW(module, 102, title, 256)) return SHStrDupW(L"Open in Vrykell", value);
-        return SHStrDupW(title, value);
+        *value = nullptr;
+        try { return SHStrDupW(titleText().c_str(), value); }
+        catch (...) { return E_OUTOFMEMORY; }
     }
     HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, PWSTR* value) override {
         if (!value) return E_POINTER;
-        wchar_t path[32768]{};
-        DWORD length = GetModuleFileNameW(module, path, 32768);
-        if (!length || length >= 32768) { *value = nullptr; return E_FAIL; }
-        try { return SHStrDupW((std::wstring(path) + L",-101").c_str(), value); }
-        catch (...) { *value = nullptr; return E_OUTOFMEMORY; }
+        *value = nullptr;
+        try {
+            const auto& location = iconLocation();
+            return location.empty() ? E_FAIL : SHStrDupW(location.c_str(), value);
+        } catch (...) { return E_OUTOFMEMORY; }
     }
     HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, PWSTR* value) override {
         if (!value) return E_POINTER;
@@ -86,9 +121,15 @@ public:
         if (FAILED(items->GetCount(&count))) return S_OK;
         if (count == 0) { *value = ECS_ENABLED; return S_OK; }
         if (count != 1) return S_OK;
-        SFGAOF attributes = 0;
-        if (SUCCEEDED(items->GetAttributes(SIATTRIBFLAGS_AND, SFGAO_FILESYSTEM | SFGAO_FOLDER, &attributes))
-            && (attributes & (SFGAO_FILESYSTEM | SFGAO_FOLDER)) == (SFGAO_FILESYSTEM | SFGAO_FOLDER)) *value = ECS_ENABLED;
+        // Keep this path free of attribute resolution: the manifest already limits the verb to
+        // folder items, and the filesystem path check excludes virtual folders without a slow
+        // cross-process attribute lookup on every right-click.
+        ComPtr<IShellItem> item;
+        if (FAILED(items->GetItemAt(0, &item))) return S_OK;
+        PWSTR path = nullptr;
+        if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) return S_OK;
+        CoTaskMemFree(path);
+        *value = ECS_ENABLED;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Invoke(IShellItemArray* items, IBindCtx*) override {
