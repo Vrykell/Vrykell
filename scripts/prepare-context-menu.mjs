@@ -65,18 +65,12 @@ const dllName = `VrykellExplorerCommand-${digest.slice(0, 16)}.dll`;
 const hostName = 'VrykellShellHost.exe';
 const host = path.join(build, 'Release', hostName);
 if (!fs.existsSync(host)) throw new Error(`${hostName} was not built.`);
-// Keeps the packaged COM surrogate warm while the menu is enabled. It carries no package
-// identity manifest, so it cannot be launched as the package application.
-const keepAliveName = 'VrykellContextKeepAlive.exe';
-const keepAlive = path.join(build, 'Release', keepAliveName);
-if (!fs.existsSync(keepAlive)) throw new Error(`${keepAliveName} was not built.`);
 for (const directory of [output, path.join(staging, 'windows-context-menu')]) {
   for (const name of fs.readdirSync(directory)) {
     if (/^VrykellExplorerCommand(?:-[0-9a-f]{16})?\.dll$/.test(name) && name !== dllName) fs.unlinkSync(path.join(directory, name));
   }
   fs.copyFileSync(dll, path.join(directory, dllName));
   fs.copyFileSync(host, path.join(directory, hostName));
-  fs.copyFileSync(keepAlive, path.join(directory, keepAliveName));
 }
 const oldDll = path.join(staging, 'VrykellExplorerCommand.dll');
 if (fs.existsSync(oldDll)) fs.unlinkSync(oldDll);

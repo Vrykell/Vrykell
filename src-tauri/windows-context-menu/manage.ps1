@@ -29,9 +29,6 @@ if ($Action -ne 'status') {
 }
 try {
 $key = 'HKCU:/Software/Vrykell/ContextMenu'
-$keepAliveName = 'VrykellContextKeepAlive.exe'
-$keepAliveRunKey = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run'
-$keepAliveRunValue = 'VrykellContextMenuKeepAlive'
 $packagePath = Join-Path $AssetDirectory 'Vrykell.ContextMenu.msix'
 $certificatePath = Join-Path $AssetDirectory 'Vrykell.ContextMenu.cer'
 $snapshotDirectory = Join-Path $env:LOCALAPPDATA 'com.vrykell.app/context-menu/packages'
@@ -43,39 +40,6 @@ function Get-StreamHash([IO.Stream]$Stream) {
 function Get-FileDigest([string]$Path) {
  $stream = [IO.File]::OpenRead($Path)
  try { return Get-StreamHash $stream } finally { $stream.Dispose() }
-}
-function Get-RunValue {
- $entry = Get-ItemProperty -LiteralPath $keepAliveRunKey -Name $keepAliveRunValue -ErrorAction SilentlyContinue
- if (!$entry) { return $null }
- return $entry.$keepAliveRunValue
-}
-function Set-RunValue([string]$Command) {
- if (!$Command) {
-  if (Test-Path -LiteralPath $keepAliveRunKey) {
-   Remove-ItemProperty -LiteralPath $keepAliveRunKey -Name $keepAliveRunValue -ErrorAction SilentlyContinue
-  }
-  return
- }
- # Re-creating the existing Run key with -Force fails in the registry provider; create it only when absent.
- if (!(Test-Path -LiteralPath $keepAliveRunKey)) { $null = New-Item -Path $keepAliveRunKey -Force }
- $null = New-ItemProperty -LiteralPath $keepAliveRunKey -Name $keepAliveRunValue -Value $Command -PropertyType String -Force
-}
-function Stop-KeepAlive {
- $processes = @(Get-Process -Name 'VrykellContextKeepAlive' -ErrorAction SilentlyContinue)
- if ($processes.Count -gt 0) { $processes | Stop-Process -Force -ErrorAction SilentlyContinue }
-}
-function Start-KeepAlive([string]$Path) {
- try { $null = Start-Process -FilePath $Path -ArgumentList '--keepalive' -WindowStyle Hidden -ErrorAction Stop }
- catch { throw "The context menu keep-alive helper could not start: $($_.Exception.Message)" }
-}
-function Set-KeepAlive([string]$Path) {
- Stop-KeepAlive
- Set-RunValue ('"' + $Path + '" --keepalive')
- Start-KeepAlive $Path
-}
-function Get-KeepAlivePath([string]$Command) {
- if ($Command -match '^"([^"]+)" --keepalive$') { return $Matches[1] }
- return $null
 }
 $supported = [Environment]::OSVersion.Version.Build -ge 22000
 $available = (Test-Path -LiteralPath $packagePath) -and (Test-Path -LiteralPath $certificatePath)
@@ -114,11 +78,6 @@ if ($available) {
   if (!$hostPayload) { throw 'The signed package is missing its identity host.' }
   $stream = $hostPayload.Open()
   try { $expectedHostHash = Get-StreamHash $stream } finally { $stream.Dispose() }
-  $keepAlivePayload = $archive.GetEntry("windows-context-menu/$keepAliveName")
-  if (!$keepAlivePayload) { throw 'The signed package is missing its context menu keep-alive helper.' }
-  $stream = $keepAlivePayload.Open()
-  try { $expectedKeepAliveHash = Get-StreamHash $stream } finally { $stream.Dispose() }
-  $keepAlivePath = Join-Path $AssetDirectory $keepAliveName
   $relativePath = $class.GetAttribute('Path')
   if ($relativePath -notmatch '^windows-context-menu\\VrykellExplorerCommand-[0-9a-f]{16}\.dll$') { throw 'Invalid extension path.' }
   $dllName = [IO.Path]::GetFileName($relativePath)
@@ -128,7 +87,7 @@ if ($available) {
   $stream = $payload.Open()
   try { $expectedDllHash = Get-StreamHash $stream } finally { $stream.Dispose() }
   if ($dllName -ne "VrykellExplorerCommand-$($expectedDllHash.Substring(0,16)).dll") { throw 'Invalid extension digest.' }
-  $available = (Test-Path -LiteralPath $dllPath) -and (Test-Path -LiteralPath $hostPath) -and (Test-Path -LiteralPath $keepAlivePath)
+  $available = (Test-Path -LiteralPath $dllPath) -and (Test-Path -LiteralPath $hostPath)
  } catch { $available = $false }
  finally { if ($archive) { $archive.Dispose() } }
 }
@@ -170,9 +129,6 @@ if ($Action -eq 'enable') {
  Assert-PackageSignature
  if ((Get-FileDigest $dllPath) -ne $expectedDllHash) { throw 'The extension differs from the signed package.' }
  if ((Get-FileDigest $hostPath) -ne $expectedHostHash) { throw 'The identity host differs from the signed package.' }
- if ((Get-FileDigest $keepAlivePath) -ne $expectedKeepAliveHash) { throw 'The keep-alive helper differs from the signed package.' }
- $previousRunValue = Get-RunValue
- $keepAliveStoppedForCopy = $false
  $externalDirectory = [IO.Path]::GetDirectoryName($Executable)
  $dllDirectory = Join-Path $externalDirectory 'windows-context-menu'
  $hostDestination = Join-Path $dllDirectory $hostName
@@ -186,15 +142,6 @@ if ($Action -eq 'enable') {
      (!(Test-Path -LiteralPath $destination) -or (Get-FileDigest $destination) -ne $expectedDllHash)) {
   $null = [IO.Directory]::CreateDirectory($dllDirectory)
   Copy-Item -LiteralPath $dllPath -Destination $destination -Force
- }
- $keepAliveDestination = Join-Path $dllDirectory $keepAliveName
- if ([IO.Path]::GetFullPath($keepAliveDestination) -ne [IO.Path]::GetFullPath($keepAlivePath) -and
-     (!(Test-Path -LiteralPath $keepAliveDestination) -or (Get-FileDigest $keepAliveDestination) -ne $expectedKeepAliveHash)) {
-  # A running helper keeps its executable mapped, so stop it before replacing the file.
-  Stop-KeepAlive
-  $keepAliveStoppedForCopy = $true
-  $null = [IO.Directory]::CreateDirectory($dllDirectory)
-  Copy-Item -LiteralPath $keepAlivePath -Destination $keepAliveDestination -Force
  }
  # Every build names its extension after its digest; drop the ones this package no longer uses so
  # the application folder does not accumulate them (an extension the shell still has loaded keeps
@@ -218,7 +165,6 @@ if ($Action -eq 'enable') {
  }
  $removed = $false
  $newRegistered = $false
- $keepAliveConfigured = $false
  try {
   # Immutable DLL names avoid overwriting code still loaded by the shell.
   foreach ($package in $packages) { Remove-AppxPackage -Package $package.PackageFullName }
@@ -228,8 +174,6 @@ if ($Action -eq 'enable') {
   $null = New-Item -Path $key -Force
   $null = New-ItemProperty -LiteralPath $key -Name Executable -Value $Executable -PropertyType String -Force
   $null = New-ItemProperty -LiteralPath $key -Name Bundle -Value $snapshot -PropertyType String -Force
-  $keepAliveConfigured = $true
-  Set-KeepAlive $keepAliveDestination
  } catch {
   $failure = $_.Exception.Message
   if ($newRegistered) {
@@ -247,21 +191,12 @@ if ($Action -eq 'enable') {
   } elseif ($newRegistered -and !$registeredExe) {
    Remove-ItemProperty -LiteralPath $key -Name Executable,Bundle -ErrorAction SilentlyContinue
   }
-  if ($keepAliveConfigured -or $keepAliveStoppedForCopy) {
-   if ($keepAliveConfigured) { try { Set-RunValue $previousRunValue } catch { } }
-   $previousKeepAlive = Get-KeepAlivePath $previousRunValue
-   if ($previousKeepAlive -and (Test-Path -LiteralPath $previousKeepAlive -PathType Leaf)) {
-    try { Start-KeepAlive $previousKeepAlive } catch { }
-   }
-  }
   throw $failure
  }
 }
 if ($Action -eq 'disable' -and $registeredExe -eq $Executable) {
  foreach ($package in $packages) { Remove-AppxPackage -Package $package.PackageFullName }
  if (Test-Path -LiteralPath $key) { Remove-ItemProperty -LiteralPath $key -Name Executable,Bundle -ErrorAction SilentlyContinue }
- Set-RunValue $null
- Stop-KeepAlive
 }
 if ($Action -eq 'untrust') {
  if ($packages.Count -gt 0) { throw 'Disable the context menu before removing certificate trust.' }
